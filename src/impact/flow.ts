@@ -1,6 +1,7 @@
 import { type Edge, MarkerType, type Node } from "@xyflow/react";
 
-import type { Impact } from "../api/impact";
+import type { Criticality, Impact } from "../api/impact";
+import { labelOf, retiredClass } from "./criticality";
 
 /** Where a canvas node sits relative to the analysed node; "both" is on a cycle with it. */
 export type Side = "root" | "upstream" | "downstream" | "both";
@@ -10,6 +11,9 @@ export type ImpactNodeData = {
   side: Side;
   /** "distance 2", or both distances for a node on both sides; empty for the root. */
   distance: string;
+  criticality: Criticality;
+  /** The node's lifecycle is retired: drawn dimmed with a Retired label. */
+  retired: boolean;
 };
 
 export type ImpactFlowNode = Node<ImpactNodeData, "impact">;
@@ -26,9 +30,9 @@ export const sideClass: Record<Side, string> = {
   both: "border-violet-500 bg-violet-50 text-violet-950",
 };
 
-/** Node size the layout reserves: ImpactNode is w-44 inside px-3 and a 2px border. */
+/** Node size the layout reserves: ImpactNode is w-44 inside px-3 and a 2px border, three rows high. */
 export const nodeWidth = 208;
-export const nodeHeight = 64;
+export const nodeHeight = 88;
 const columnGap = 80;
 const rowGap = 24;
 
@@ -47,38 +51,55 @@ export function toFlow(impact: Impact): Flow {
     return { x: column * (nodeWidth + columnGap), y: row * (nodeHeight + rowGap) };
   };
 
+  /** The classes and the end of the aria label that criticality and lifecycle add. */
+  const marks = (criticality: Criticality, lifecycle: string | null) => {
+    const retired = lifecycle === "retired";
+    return {
+      retired,
+      className: retired ? ` ${retiredClass}` : "",
+      label: `, criticality ${labelOf(criticality)}${retired ? ", retired" : ""}`,
+    };
+  };
+
   const root = impact.root;
+  const rootMarks = marks(root.criticality, root.lifecycle);
   const nodes: ImpactFlowNode[] = [
     {
       id: root.id,
       type: "impact",
       position: place(0),
-      data: { name: root.name, side: "root", distance: "" },
+      data: { name: root.name, side: "root", distance: "", criticality: root.criticality, retired: rootMarks.retired },
       selected: true,
-      className: `${nodeClass} ${sideClass.root}`,
-      ariaLabel: `${root.name}, selected node`,
+      className: `${nodeClass} ${sideClass.root}${rootMarks.className}`,
+      ariaLabel: `${root.name}, selected node${rootMarks.label}`,
     },
   ];
   const seen = new Set([root.id]);
   for (const entry of [...impact.upstream, ...impact.downstream]) {
-    const { id, name } = entry.node;
+    const { id, name, criticality, lifecycle } = entry.node;
     if (seen.has(id)) continue;
     seen.add(id);
     const u = up.get(id);
     const d = down.get(id);
-    let data: ImpactNodeData;
+    // A node on both sides is the same node: its values are the same in both entries.
+    const m = marks(criticality, lifecycle);
+    let side: Side;
+    let distance: string;
     let ariaLabel: string;
     let column: number;
     if (u && d) {
-      data = { name, side: "both", distance: `distance ${u.distance} up, ${d.distance} down` };
+      side = "both";
+      distance = `distance ${u.distance} up, ${d.distance} down`;
       ariaLabel = `${name}, upstream, distance ${u.distance}, downstream, distance ${d.distance}`;
       column = -u.distance;
     } else if (u) {
-      data = { name, side: "upstream", distance: `distance ${u.distance}` };
+      side = "upstream";
+      distance = `distance ${u.distance}`;
       ariaLabel = `${name}, upstream, distance ${u.distance}`;
       column = -u.distance;
     } else {
-      data = { name, side: "downstream", distance: `distance ${d!.distance}` };
+      side = "downstream";
+      distance = `distance ${d!.distance}`;
       ariaLabel = `${name}, downstream, distance ${d!.distance}`;
       column = d!.distance;
     }
@@ -86,9 +107,9 @@ export function toFlow(impact: Impact): Flow {
       id,
       type: "impact",
       position: place(column),
-      data,
-      className: `${nodeClass} ${sideClass[data.side]}`,
-      ariaLabel,
+      data: { name, side, distance, criticality, retired: m.retired },
+      className: `${nodeClass} ${sideClass[side]}${m.className}`,
+      ariaLabel: `${ariaLabel}${m.label}`,
     });
   }
 

@@ -4,6 +4,7 @@ import { Background, Controls, Handle, type NodeProps, Position, ReactFlow } fro
 import { useEffect, useMemo, useState } from "react";
 
 import type { Impact } from "../api/impact";
+import { CriticalityBadge, RetiredLabel } from "./criticality";
 import { type Flow, type ImpactFlowNode, toFlow } from "./flow";
 import { layout } from "./layout";
 
@@ -13,6 +14,10 @@ function ImpactNode({ data }: NodeProps<ImpactFlowNode>) {
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <span className="truncate font-medium">{data.name}</span>
       {data.distance && <span className="text-xs">{data.distance}</span>}
+      <span className="mt-1 flex gap-1">
+        <CriticalityBadge criticality={data.criticality} />
+        {data.retired && <RetiredLabel />}
+      </span>
       <Handle type="source" position={Position.Right} isConnectable={false} />
     </div>
   );

@@ -7,6 +7,11 @@ import type { components } from "./schema";
 export type Impact = components["schemas"]["Impact"];
 export type ImpactEntry = components["schemas"]["ImpactEntry"];
 export type ImpactEdge = components["schemas"]["ImpactEdge"];
+export type ImpactNode = components["schemas"]["ImpactNode"];
+/** A node's criticality; null when unset or not one of the fixed values. [SPEC-model-11] */
+export type Criticality = ImpactNode["criticality"];
+/** A node's lifecycle; null when unset or not one of the fixed values. [SPEC-model-11] */
+export type Lifecycle = ImpactNode["lifecycle"];
 export type Environment = components["schemas"]["Environment"];
 export type EdgeType = components["schemas"]["EdgeType"];
 
