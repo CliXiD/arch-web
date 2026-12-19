@@ -11,7 +11,9 @@ PKCE, tokens in memory only, silent refresh), an app shell whose user menu comes
 The landscape slice adds the header's Main navigation and the landscape at `/`. The node page
 slice adds `/nodes/:env/:id`, a node's details with its edges as a list. The approvals
 slice adds the approvals panel and decision forms on `/changes/:id`, and `/approvals`. The add
-node slice adds `/nodes/new`, a form to create a node, and the landscape's Add node links.
+node slice adds `/nodes/new`, a form to create a node, and the landscape's Add node links. The edit
+slice adds `/nodes/:env/:id/edit`, the same form for an existing node, and Edit, Delete and
+"Owned by <team>" on the node page and the landscape's side panel.
 
 ## Prerequisites
 
@@ -78,7 +80,11 @@ to `/`.
     to `/impact/<env>/<id>`. Focus moves to its "Close details" button; Close, or Escape inside the
     panel, closes it and gives focus back to the node (or the canvas, when the node is no longer
     rendered). Clicking another node shows that one instead. Double-clicking a node opens
-    `/nodes/<env>/<id>`. Until the focus view exists, that path shows "Page not found". The panel
+    `/nodes/<env>/<id>`. Until the focus view exists, that path shows "Page not found". After Focus
+    and Impact, an admin, or an editor whose teams include the node's owner, gets an "Edit" link
+    (named "Edit <name>") to `/nodes/<env>/<id>/edit`; everyone else, and everyone while
+    `GET /api/v1/me` loads or fails, sees "Owned by <team>" (the team's name from `GET /api/v1/teams`,
+    its id until that answers). The panel has no Delete. The panel
     closes when the environment or the view changes, or a filter or the layer hides its node. Tab reaches only the nodes rendered on screen;
     the list is the complete keyboard alternative. Double-click doesn't zoom the canvas.
   - Graph / List (SPEC-landscape-view-08): the "View" toggle next to the Environment selector sets
@@ -145,6 +151,9 @@ to `/`.
     `/nodes/new?env=<env>` once the environment is a known one. Viewers, and everyone while
     `GET /api/v1/me` loads or fails, see neither. This hides links and nothing more: it is not access
     control, the API checks the role and the owner team.
+  - Deleted: after a delete (on the node page or the edit page) the landscape of the node's
+    environment opens with a status "<name> was deleted" above it. The name travels only in the
+    router's navigation state, never in the URL, so the next landscape navigation drops it.
   - Scale (NFR-005): beyond 500 nodes, names, types, owners and edge labels show only from zoom 0.6;
     below it each node shows only its icon. Only the visible part of the canvas is rendered.
   - States: "Loading the landscape…" over a skeleton; "Environment <env> doesn't exist" (with the
@@ -187,8 +196,39 @@ to `/`.
   - Cancel sends nothing: it goes back when the page was reached in the app, otherwise to the
     landscape of the selected environment (`/?env=<env>`, or `/`).
 
+- **`/nodes/:env/:id/edit`**: the Add node form for an existing node (`specs/003_editing-history.md`,
+  SPEC-editing-history-02, -04 and -05), saved with `PATCH /api/v1/nodes/{environment}/{id}` and
+  `If-Match: "<version>"` of the node the form was loaded from. While `GET /api/v1/me` loads or fails
+  it shows nothing; while the node, the environments and the types load, "Loading the form…"; an
+  unknown node shows "Node <env>/<id> not found" with "Go to the landscape" (as the node page);
+  any other load failure "Couldn't load the form" with "Try again", which loads what failed again.
+  Anyone but an admin or an editor whose teams include the node's owner gets no form, only "You
+  can't edit this node. Owned by <team>". The API stays the access control.
+  - The heading is "Edit <name>", with "Delete" next to it (the node page's Delete, confirmation
+    and outcomes included).
+  - Environment, Type and Id are read-only text inputs showing the environment's name, the type's
+    name (its id when the type is unknown) and the id; the id isn't checked. Name, Description,
+    Owner, Tags and the type's attribute fields start from the node's values (numbers as their
+    text); the owners are listed as on `/nodes/new`, and the node's own owner is always one of them.
+  - A node whose source is `yaml` shows "This node is managed by YAML; your change will be
+    overwritten by the next push." above the fields.
+  - Save always sends `name`, `description` (empty clears it), `owner`, `tags` (`[]` clears them)
+    and `attributes`. `PATCH` replaces every attribute, so the node's attributes the form doesn't
+    render (no field, or a value that doesn't fit its field) are sent back unchanged with the
+    form's. Chip text left in an input is added on Save. Success opens `/nodes/<env>/<id>`.
+  - Errors: a `422` and a secret show as on `/nodes/new`; a `403` the problem's detail (or "You
+    can't edit this node"); anything else but a `412` "Couldn't save the node". Save is disabled
+    while saving.
+  - Stale: a `412` on Save or Delete shows "Someone else changed this node since you opened it."
+    with "Reload", which loads the node again and resets the whole form (values and version) to it,
+    discarding unsaved input.
+  - Cancel sends nothing: it goes back when the page was reached in the app, otherwise to
+    `/nodes/<env>/<id>`.
+
 - **`/nodes/:env/:id`**: one node's page (`specs/006_app-focus-view.md`, SPEC-app-focus-view-01,
-  -04 and -05), from `GET /api/v1/nodes/{environment}/{id}`. Nothing links to it yet.
+  -04 and -05), from `GET /api/v1/nodes/{environment}/{id}`. The landscape's side panel ("Focus")
+  and a double-click on a canvas node open it, as do the Edges tab's links, a saved Add node form,
+  and the edit page's Save and Cancel.
   - Details: the name as a heading, then Id, Environment, Kind, Type, Owner team (type and team
     ids), Tags (a list, or "None"), Description ("None" when empty), Source and Last change, both
     relative ("3 days ago") and absolute in the browser's locale and time zone, in a `<time>`.
@@ -196,7 +236,26 @@ to `/`.
     any other value as JSON (`443`). `criticality` (`critical`, `high`, `medium`, `low`) shows the
     impact view's criticality badge, and a `retired` lifecycle its value with the `Retired` label.
     Values are only ever rendered as text, never as HTML or links, and never logged (NFR-001).
-  - Impact: a link to `/impact/<env>/<id>`. There is no Edit action yet.
+  - Impact: a link to `/impact/<env>/<id>`.
+  - Edit and Delete (SPEC-identity-access-05, SPEC-editing-history-04): next to Impact, an admin,
+    or an editor whose teams include the node's owner, gets an "Edit" link to
+    `/nodes/<env>/<id>/edit` and a "Delete" button; everyone else, and everyone while
+    `GET /api/v1/me` loads or fails, sees "Owned by <team>" (the team's name from
+    `GET /api/v1/teams`, its id until that answers). This hides actions and nothing more: the API is
+    the access control.
+  - Delete opens a confirmation in the page (an `alertdialog`, never the browser's `confirm()`)
+    named by its question, and focus moves to its "Cancel". It counts the node's edges from
+    `GET /api/v1/edges` (`from=` and `to=`, every page; distinct edge uids, so a self-loop counts
+    once): while they load it says "Counting edges…" and its Delete is disabled; if they fail,
+    "Couldn't count the edges" with "Try again" and no enabled Delete. Then it asks "Delete <name>?
+    This also removes <n> edges." ("1 edge" for one). Cancel, or Escape, closes it and gives focus
+    back to "Delete". Confirming sends `DELETE /api/v1/nodes/{environment}/{id}` with
+    `If-Match: "<version>"` of the node shown, disabled while it runs; a `204` opens `/?env=<env>`
+    with "<name> was deleted". A `403` shows the problem's detail (or "You can't delete this
+    node"), anything else but a `412` "Couldn't delete the node".
+  - Stale (SPEC-editing-history-05): a `412` closes the confirmation and shows "Someone else changed
+    this node since you opened it." with "Reload", which loads the node again so the page shows
+    the newer values and the newer version.
   - Tabs: Overview, Edges and History, a WAI-ARIA tablist (arrow keys, Home and End select a tab).
     The active tab lives only in `?tab=` (`edges`, `history`; none or an unknown value is
     Overview), replacing the history entry and keeping other parameters. Overview says
