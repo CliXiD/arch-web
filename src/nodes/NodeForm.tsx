@@ -22,7 +22,7 @@ import { nodePath } from "./paths";
 const yamlMessage = "This node is managed by YAML; your change will be overwritten by the next push.";
 
 /** The kinds in the Type select's order, with their group labels. */
-const kinds: [NodeType["kind"], string][] = [
+export const kinds: [NodeType["kind"], string][] = [
   ["application", "Application"],
   ["infrastructure", "Infrastructure"],
   ["network", "Network"],

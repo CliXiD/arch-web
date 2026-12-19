@@ -2,9 +2,9 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { App } from "../App";
-import { adminTeams } from "../test/admin";
+import { adminTeams, adminTypes } from "../test/admin";
 import { adminMe, viewerMe } from "../test/changes";
-import { editorMe, fakeAuthClient, type Reply, stubApi, testConfig, testUser } from "../test/fakeAuth";
+import { editorMe, fakeAuthClient, type Reply, requestedUrls, stubApi, testConfig, testUser } from "../test/fakeAuth";
 import { environments } from "../test/impact";
 
 function renderAt(path: string) {
@@ -13,11 +13,16 @@ function renderAt(path: string) {
 }
 
 function stubAdmin(me: Reply) {
-  return stubApi({ "/api/v1/me": me, "/api/v1/teams": { body: adminTeams }, "/api/v1/environments": { body: environments } });
+  return stubApi({
+    "/api/v1/me": me,
+    "/api/v1/teams": { body: adminTeams },
+    "/api/v1/environments": { body: environments },
+    "/api/v1/types": { body: adminTypes },
+  });
 }
 
 describe("admin area", () => {
-  it("shows an admin the Admin link, current on /admin/teams, and the Admin navigation with Teams and Environments", async () => {
+  it("shows an admin the Admin link, current on /admin/teams, and the Admin navigation with Teams, Environments and Types", async () => {
     stubAdmin({ body: adminMe });
     renderAt("/admin/teams");
 
@@ -28,11 +33,13 @@ describe("admin area", () => {
 
     const sub = await screen.findByRole("navigation", { name: "Admin" });
     const links = within(sub).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual(["Teams", "Environments"]);
+    expect(links.map((l) => l.textContent)).toEqual(["Teams", "Environments", "Types"]);
     expect(links[0]).toHaveAttribute("href", "/admin/teams");
     expect(links[0]).toHaveAttribute("aria-current", "page");
     expect(links[1]).toHaveAttribute("href", "/admin/environments");
     expect(links[1]).not.toHaveAttribute("aria-current");
+    expect(links[2]).toHaveAttribute("href", "/admin/types");
+    expect(links[2]).not.toHaveAttribute("aria-current");
     expect(await screen.findByRole("heading", { name: "Teams" })).toBeInTheDocument();
   });
 
@@ -46,6 +53,16 @@ describe("admin area", () => {
     expect(within(sub).getByRole("link", { name: "Environments" })).toHaveAttribute("aria-current", "page");
     expect(within(sub).getByRole("link", { name: "Teams" })).not.toHaveAttribute("aria-current");
     expect(await screen.findByRole("heading", { name: "Environments" })).toBeInTheDocument();
+  });
+
+  it("marks Types current on /admin/types for an admin", async () => {
+    stubAdmin({ body: adminMe });
+    renderAt("/admin/types");
+
+    const sub = await screen.findByRole("navigation", { name: "Admin" });
+    expect(within(sub).getByRole("link", { name: "Types" })).toHaveAttribute("aria-current", "page");
+    expect(within(sub).getByRole("link", { name: "Teams" })).not.toHaveAttribute("aria-current");
+    expect(await screen.findByRole("heading", { name: "Types" })).toBeInTheDocument();
   });
 
   it.each([
@@ -64,6 +81,19 @@ describe("admin area", () => {
       return request.method !== "GET" && new URL(request.url).pathname.startsWith("/api/v1/environments");
     });
     expect(writes).toEqual([]);
+  });
+
+  it.each([
+    ["an editor", editorMe],
+    ["a viewer", viewerMe],
+  ])("tells %s on /admin/types they need the admin role, without loading or writing types", async (_, me) => {
+    const fetchMock = stubAdmin({ body: me });
+    renderAt("/admin/types");
+
+    expect(await screen.findByText("You need the admin role")).toHaveAttribute("role", "alert");
+    expect(screen.queryByRole("heading", { name: "Types" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(requestedUrls(fetchMock).filter((u) => u.pathname.startsWith("/api/v1/admin/types"))).toEqual([]);
   });
 
   it.each([
