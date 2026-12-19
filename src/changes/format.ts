@@ -50,13 +50,22 @@ export function canCreate(me: Me | undefined): boolean {
 }
 
 /**
- * Whether the user may edit, submit, withdraw or cancel cr: an admin, or an editor who is the
- * requester or in the current owner team of a target (owners). [SPEC-change-management-03]
+ * Whether the user may edit, submit, withdraw, cancel, mark implemented or failed cr: an admin, or
+ * an editor who is the requester or in the current owner team of a target (owners).
+ * [SPEC-change-management-03]
  */
 export function canChange(me: Me | undefined, cr: ChangeRequest, owners: string[]): boolean {
   if (!me) return false;
   if (me.roles.includes("admin")) return true;
   return me.roles.includes("editor") && (me.subject === cr.requester || owners.some((o) => me.teams.includes(o)));
+}
+
+/**
+ * Whether the user may close cr, as the API checks it: whoever may change it, or a user (not a
+ * service account) with the cab role. [SPEC-change-management-03]
+ */
+export function canClose(me: Me | undefined, cr: ChangeRequest, owners: string[]): boolean {
+  return canChange(me, cr, owners) || (!!me && me.actor_kind === "user" && me.roles.includes("cab"));
 }
 
 /**

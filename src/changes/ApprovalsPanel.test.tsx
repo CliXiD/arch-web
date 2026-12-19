@@ -6,6 +6,10 @@ import type { ChangeRequestDetail, RequiredApproval } from "../api/changes";
 import { App } from "../App";
 import {
   cabMe,
+  closedCR,
+  condition,
+  failedCR,
+  implementedCR,
   ordersApiNode,
   pendingApproval,
   requesterMe,
@@ -16,6 +20,7 @@ import {
 } from "../test/changes";
 import { fakeAuthClient, type Reply, requestedUrls, stubApi, testConfig, testUser } from "../test/fakeAuth";
 import { closedMessage, onlyCabMessage } from "./ApprovalsPanel";
+import { formatTime } from "./format";
 
 function renderAt(path: string) {
   window.history.replaceState(null, "", path);
@@ -49,7 +54,7 @@ const reviewedCR: ChangeRequestDetail = {
     decided("orders", "approve_with_conditions", { conditions: ordersConditions }),
     decided("shop", "reject", { reason: "Peak season" }),
   ],
-  conditions: ordersConditions.map((c) => ({ ...c, set_by: "orders-editor", as: "team" as const, team: "orders" })),
+  conditions: ordersConditions.map((c) => condition(c.id, c.text, "orders")),
 };
 
 /** reviewedCR approved by the CAB with one condition, while shop is still pending. */
@@ -66,7 +71,7 @@ const approvedCR: ChangeRequestDetail = {
     pendingApproval("shop"),
   ],
   conditions: [
-    { id: "cab-1", text: "Run the smoke tests", set_by: "cab", as: "cab" },
+    condition("cab-1", "Run the smoke tests"),
     ...reviewedCR.conditions,
   ],
 };
@@ -149,6 +154,36 @@ describe("approvals panel", () => {
       "Deploy after 18:00 set by orders-editor (team orders)",
       "Notify the orders on-call set by orders-editor (team orders)",
     ]);
+  });
+
+  it("shows who acknowledged each condition once implemented", async () => {
+    stubCR(implementedCR, viewerMe);
+    renderAt("/changes/7");
+
+    const panel = await screen.findByRole("region", { name: "Approvals" });
+    const items = within(within(panel).getByRole("region", { name: "Conditions" })).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    for (const item of items) {
+      expect(item).toHaveTextContent(`acknowledged by Orders Editor, ${formatTime("2026-12-04T18:30:00Z")}`);
+    }
+    expect(items[0]).toHaveTextContent("Run the smoke tests set by cab (CAB)");
+  });
+
+  it.each([
+    ["failed", failedCR],
+    ["closed", closedCR],
+  ])("keeps listing the conditions of a %s CR", async (_status, cr) => {
+    stubCR(cr, viewerMe);
+    renderAt("/changes/7");
+    const panel = await screen.findByRole("region", { name: "Approvals" });
+    expect(within(within(panel).getByRole("region", { name: "Conditions" })).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("does not claim an acknowledgement before the CR is implemented", async () => {
+    stubCR(failedCR, viewerMe);
+    renderAt("/changes/7");
+    const panel = await screen.findByRole("region", { name: "Approvals" });
+    expect(within(panel).queryByText(/acknowledged by/)).not.toBeInTheDocument();
   });
 
   it.each([

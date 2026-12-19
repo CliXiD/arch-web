@@ -1,9 +1,11 @@
-import { type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import {
+  type ChangeRequestDetail,
   type ChangeRequestState,
   type CRSnapshot,
+  type CRTimelineEntry,
   type CRTransition,
   useChangeRequest,
   useTargetNodes,
@@ -14,8 +16,8 @@ import { ApiError, useMe } from "../api/me";
 import { buttonClass } from "../components/StatusMessage";
 import { CriticalityBadge, criticalityLabel } from "../impact/criticality";
 import { ApprovalsPanel } from "./ApprovalsPanel";
-import { ChangeRequestForm, secondaryButtonClass } from "./ChangeRequestForm";
-import { canChange, formatTime, statusLabel } from "./format";
+import { ChangeRequestForm, inputClass, secondaryButtonClass } from "./ChangeRequestForm";
+import { canChange, canClose, formatTime, statusLabel } from "./format";
 import { SnapshotList } from "./SnapshotList";
 
 export const driftMessage =
@@ -106,6 +108,175 @@ function TransitionError({ error, onReload }: { error: unknown; onReload: () => 
   );
 }
 
+/** The 422 messages of a failed transition at location. */
+function fieldMessages(error: unknown, location: string): string[] | undefined {
+  if (!(error instanceof ApiError) || error.status !== 422) return undefined;
+  const messages = error.errors.filter((e) => e.location === location).map((e) => e.message ?? "");
+  return messages.length > 0 ? messages : undefined;
+}
+
+const fixFieldsAlert = (
+  <p role="alert" className="rounded-md border border-red-700 bg-red-50 px-3 py-2 text-sm text-red-900">
+    Fix the highlighted fields
+  </p>
+);
+
+const formClass = "flex max-w-2xl flex-col gap-3 rounded-md border border-slate-200 bg-slate-50 p-3";
+
+/**
+ * Marks an approved CR implemented: every condition must be confirmed met before anything is sent.
+ * [SPEC-change-management-12]
+ */
+function ImplementForm({
+  cr,
+  pending,
+  onSubmit,
+  onBack,
+}: {
+  cr: ChangeRequestDetail;
+  pending: boolean;
+  onSubmit: (acknowledged: string[]) => void;
+  onBack: () => void;
+}) {
+  const [confirmed, setConfirmed] = useState<string[]>([]);
+  const [missing, setMissing] = useState(false);
+  const errorId = useId();
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const all = cr.conditions.every((c) => confirmed.includes(c.id));
+    setMissing(!all);
+    if (all) onSubmit(cr.conditions.map((c) => c.id));
+  };
+
+  return (
+    <form onSubmit={submit} aria-label="Mark as implemented" className={formClass} noValidate>
+      {missing && fixFieldsAlert}
+      {cr.conditions.length === 0 ? (
+        <p className="text-sm">Mark this change request as implemented?</p>
+      ) : (
+        <fieldset
+          className="flex flex-col gap-2"
+          aria-invalid={missing ? true : undefined}
+          aria-describedby={missing ? errorId : undefined}
+        >
+          <legend className="text-sm font-medium">Conditions</legend>
+          {cr.conditions.map((c) => (
+            <label key={c.id} className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={confirmed.includes(c.id)}
+                onChange={(e) =>
+                  setConfirmed((ids) => (e.target.checked ? [...ids, c.id] : ids.filter((id) => id !== c.id)))
+                }
+              />
+              <span>I confirm this condition was met: {c.text}</span>
+            </label>
+          ))}
+          {missing && (
+            <p id={errorId} className="text-sm text-red-800">
+              Confirm every condition
+            </p>
+          )}
+        </fieldset>
+      )}
+      <div className="flex gap-3">
+        <button type="submit" className={buttonClass} disabled={pending}>
+          Mark as implemented
+        </button>
+        <button type="button" className={secondaryButtonClass} onClick={onBack}>
+          Back
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Marks an approved CR failed with a note on what happened. [SPEC-change-management-02] */
+function FailForm({
+  pending,
+  error,
+  onSubmit,
+  onBack,
+}: {
+  pending: boolean;
+  error: unknown;
+  onSubmit: (note: string) => void;
+  onBack: () => void;
+}) {
+  const [note, setNote] = useState("");
+  const [missing, setMissing] = useState(false);
+  const noteId = useId();
+  const messages = missing ? ["Describe what happened"] : fieldMessages(error, "body.note");
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const blank = note.trim() === "";
+    setMissing(blank);
+    if (!blank) onSubmit(note);
+  };
+
+  return (
+    <form onSubmit={submit} aria-label="Mark as failed" className={formClass} noValidate>
+      {messages && fixFieldsAlert}
+      <div className="flex flex-col gap-1">
+        <label htmlFor={noteId} className="text-sm font-medium">
+          What happened? Was it rolled back?
+        </label>
+        <textarea
+          id={noteId}
+          rows={3}
+          required
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          className={`${inputClass} w-full`}
+          aria-invalid={messages ? true : undefined}
+          aria-describedby={messages ? `${noteId}-error` : undefined}
+        />
+        {messages && (
+          <p id={`${noteId}-error`} className="text-sm text-red-800">
+            {messages.join("; ")}
+          </p>
+        )}
+      </div>
+      <div className="flex gap-3">
+        <button type="submit" className={buttonClass} disabled={pending}>
+          Mark as failed
+        </button>
+        <button type="button" className={secondaryButtonClass} onClick={onBack}>
+          Back
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Every status change of the CR, oldest first. [SPEC-change-management-10] */
+function Timeline({ entries }: { entries: CRTimelineEntry[] }) {
+  return (
+    <section aria-labelledby="cr-timeline" className="flex flex-col gap-1">
+      <h3 id="cr-timeline" className="text-base font-semibold">
+        Timeline
+      </h3>
+      <ol aria-label="Timeline" className="flex flex-col gap-1 text-sm">
+        {entries.map((e, i) => (
+          <li key={i}>
+            <span className="font-medium">{statusLabel[e.status]}</span>{" "}
+            <span className="text-slate-600">
+              by {e.by_name}, {formatTime(e.at)}
+            </span>
+            {e.note && <p className="whitespace-pre-wrap">{e.note}</p>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** The inline step of an action: a confirmation or a form. */
+type Step = "cancel" | "implement" | "fail" | "close" | null;
+
 function ChangeRequestView({ state, onReload }: { state: ChangeRequestState; onReload: () => void }) {
   const { cr, etag } = state;
   const me = useMe();
@@ -113,13 +284,18 @@ function ChangeRequestView({ state, onReload }: { state: ChangeRequestState; onR
   const transition = useTransitionChangeRequest(cr.id);
   const update = useUpdateChangeRequest(cr.id);
   const [editing, setEditing] = useState(false);
-  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [step, setStep] = useState<Step>(null);
 
   const owners = targets.flatMap((t) => (t.data ? [t.data.owner] : []));
   const may = canChange(me.data, cr, owners);
+  const mayClose = canClose(me.data, cr, owners);
   const move = (to: CRTransition) => {
-    setConfirmCancel(false);
+    setStep(null);
     transition.mutate({ etag, to });
+  };
+  const open = (next: Step) => {
+    transition.reset();
+    setStep(next);
   };
   const reload = () => {
     transition.reset();
@@ -151,8 +327,11 @@ function ChangeRequestView({ state, onReload }: { state: ChangeRequestState; onR
   }
 
   const isDraft = cr.status === "draft";
+  const isApproved = cr.status === "approved";
   const canWithdraw = cr.status === "submitted" || cr.status === "rejected";
-  const canCancel = isDraft || cr.status === "submitted" || cr.status === "approved";
+  const canCancel = isDraft || cr.status === "submitted" || isApproved;
+  const closable = mayClose && (cr.status === "implemented" || cr.status === "failed");
+  const noteHandled = step === "fail" && fieldMessages(transition.error, "body.note") !== undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -174,47 +353,93 @@ function ChangeRequestView({ state, onReload }: { state: ChangeRequestState; onR
         <Detail term="External reference">{cr.external_ref ?? "None"}</Detail>
       </dl>
 
-      {may && (
+      {(may || closable) && (
         <div className="flex flex-col gap-3">
-          {confirmCancel ? (
+          {step === "cancel" ? (
             <div role="group" aria-label="Confirm cancel" className="flex flex-wrap items-center gap-3 text-sm">
               <p>Cancel this change request? This can&apos;t be undone.</p>
               <button type="button" className={buttonClass} onClick={() => move("cancelled")} disabled={transition.isPending}>
                 Cancel change request
               </button>
-              <button type="button" className={secondaryButtonClass} onClick={() => setConfirmCancel(false)}>
+              <button type="button" className={secondaryButtonClass} onClick={() => setStep(null)}>
                 Keep it
               </button>
             </div>
+          ) : step === "close" ? (
+            <div role="group" aria-label="Confirm close" className="flex flex-wrap items-center gap-3 text-sm">
+              <p>Close this change request? Nothing about it can change afterwards.</p>
+              <button type="button" className={buttonClass} onClick={() => move("closed")} disabled={transition.isPending}>
+                Close change request
+              </button>
+              <button type="button" className={secondaryButtonClass} onClick={() => setStep(null)}>
+                Keep it open
+              </button>
+            </div>
+          ) : step === "implement" ? (
+            <ImplementForm
+              cr={cr}
+              pending={transition.isPending}
+              onSubmit={(acknowledged) =>
+                transition.mutate(
+                  { etag, to: "implemented", acknowledged_conditions: acknowledged },
+                  { onSuccess: () => setStep(null) },
+                )
+              }
+              onBack={() => open(null)}
+            />
+          ) : step === "fail" ? (
+            <FailForm
+              pending={transition.isPending}
+              error={transition.error}
+              onSubmit={(note) => transition.mutate({ etag, to: "failed", note }, { onSuccess: () => setStep(null) })}
+              onBack={() => open(null)}
+            />
           ) : (
             <div className="flex flex-wrap gap-3">
-              {isDraft && (
+              {may && isDraft && (
                 <button type="button" className={secondaryButtonClass} onClick={() => setEditing(true)}>
                   Edit
                 </button>
               )}
-              {isDraft && (
+              {may && isDraft && (
                 <button type="button" className={buttonClass} onClick={() => move("submitted")} disabled={transition.isPending}>
                   Submit
                 </button>
               )}
-              {canWithdraw && (
+              {may && canWithdraw && (
                 <button type="button" className={secondaryButtonClass} onClick={() => move("draft")} disabled={transition.isPending}>
                   Withdraw
                 </button>
               )}
-              {canCancel && (
-                <button type="button" className={secondaryButtonClass} onClick={() => setConfirmCancel(true)}>
+              {may && isApproved && (
+                <button type="button" className={buttonClass} onClick={() => open("implement")}>
+                  Mark as implemented
+                </button>
+              )}
+              {may && isApproved && (
+                <button type="button" className={secondaryButtonClass} onClick={() => open("fail")}>
+                  Mark as failed
+                </button>
+              )}
+              {may && canCancel && (
+                <button type="button" className={secondaryButtonClass} onClick={() => setStep("cancel")}>
                   Cancel change request
+                </button>
+              )}
+              {closable && (
+                <button type="button" className={buttonClass} onClick={() => setStep("close")}>
+                  Close
                 </button>
               )}
             </div>
           )}
-          <TransitionError error={transition.error} onReload={reload} />
+          {!noteHandled && <TransitionError error={transition.error} onReload={reload} />}
         </div>
       )}
 
       <ApprovalsPanel cr={cr} onReload={reload} />
+
+      <Timeline entries={cr.timeline} />
 
       <section aria-labelledby="cr-targets" className="flex flex-col gap-1">
         <h3 id="cr-targets" className="text-base font-semibold">
@@ -265,8 +490,8 @@ function ChangeRequestView({ state, onReload }: { state: ChangeRequestState; onR
 }
 
 /**
- * /changes/:id: a change request, its approvals, its targets, its frozen impact and the actions the
- * user may take ([SPEC-change-management-04] to -09).
+ * /changes/:id: a change request, its approvals, its timeline, its targets, its frozen impact and
+ * the actions the user may take ([SPEC-change-management-04] to -12).
  */
 export function ChangeRequestPage() {
   const { id = "" } = useParams();

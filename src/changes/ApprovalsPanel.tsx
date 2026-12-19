@@ -3,6 +3,7 @@ import { type FormEvent, useId, useState } from "react";
 import {
   type ChangeRequestDecision,
   type ChangeRequestDetail,
+  type CRStatus,
   type Decision,
   type RequiredApproval,
   useDecideChangeRequest,
@@ -248,16 +249,20 @@ function ApproverRow({
   );
 }
 
+/** The statuses whose CR lists its conditions: approved, and the outcomes after it. */
+const conditionStatuses: CRStatus[] = ["approved", "implemented", "failed", "closed"];
+
 /**
  * The approvals of a submitted CR: one row per approver, the CAB first, with the decision forms
- * the user may use, and on an approved CR the teams the CAB overrode and every condition.
- * [SPEC-change-management-07] to -10
+ * the user may use; on an approved CR the teams the CAB overrode; and from approval on every
+ * condition, with who acknowledged it once implemented. [SPEC-change-management-07] to -12
  */
 export function ApprovalsPanel({ cr, onReload }: { cr: ChangeRequestDetail; onReload: () => void }) {
   const me = useMe();
   if (cr.required_approvals.length === 0) return null;
   const hasTeams = cr.required_approvals.some((a) => a.as === "team");
   const approved = cr.status === "approved";
+  const showConditions = conditionStatuses.includes(cr.status) && cr.conditions.length > 0;
   const open = openTeams(cr.required_approvals);
 
   return (
@@ -283,7 +288,7 @@ export function ApprovalsPanel({ cr, onReload }: { cr: ChangeRequestDetail; onRe
           />
         ))}
       </ul>
-      {approved && cr.conditions.length > 0 && (
+      {showConditions && (
         <section aria-labelledby="cr-conditions" className="flex flex-col gap-1">
           <h4 id="cr-conditions" className="text-base font-semibold">
             Conditions
@@ -295,6 +300,12 @@ export function ApprovalsPanel({ cr, onReload }: { cr: ChangeRequestDetail; onRe
                 <span className="text-slate-600">
                   set by {c.set_by} {c.as === "cab" ? "(CAB)" : `(team ${c.team ?? ""})`}
                 </span>
+                {c.acknowledged_by_name && c.acknowledged_at && (
+                  <span className="text-slate-600">
+                    {" "}
+                    · acknowledged by {c.acknowledged_by_name}, {formatTime(c.acknowledged_at)}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

@@ -250,14 +250,32 @@ to `/`.
     each with "Reload", which reads the CR again (and refills the form with it). States: "Loading
     change request…"; "Couldn't load change requests" with "Try again"; "Change request not found"
     with "Back to change requests" on a `404`.
+  - Outcomes (`SPEC-change-management-02`, `-03`, `-12`): the same users see "Mark as implemented"
+    and "Mark as failed" next to "Cancel change request" on an approved CR. "Mark as implemented"
+    opens an inline form whose "Conditions" fieldset has one checkbox per condition, "I confirm
+    this condition was met: <text>"; submitting with one unticked sends nothing and shows "Confirm
+    every condition" on the fieldset (`aria-invalid`, `aria-describedby`) with the alert "Fix the
+    highlighted fields". Without conditions it asks "Mark this change request as implemented?".
+    It sends `{to: "implemented", acknowledged_conditions: [<every id>]}` ("Mark as implemented"
+    or "Back"). "Mark as failed" asks "What happened? Was it rolled back?" (required: a blank note
+    sends nothing and shows "Describe what happened") and sends `{to: "failed", note}`; a secret
+    the API finds shows "looks like a secret" under the field. On an implemented or failed CR,
+    "Close" shows to those users and to any user with the `cab` role (not a service account); it
+    asks "Close this change request? Nothing about it can change afterwards." ("Close change
+    request" or "Keep it open") and sends `{to: "closed"}`. A closed or cancelled CR shows no
+    action. The `412`, `409` and `422` messages above cover these actions too.
+  - Timeline (`SPEC-change-management-10`): a section "Timeline" lists each status change of the
+    CR's `timeline`, oldest first: the status, "by <name>, <time>" and the note when there is one
+    (a fail note, or the CAB's reason for an approval or rejection).
   - Approvals panel (`SPEC-change-management-07` to `-10`): a CR that has `required_approvals`
     shows a section "Approvals" with one row per approver, the CAB first: "CAB" or the team id,
     `Pending`, `Approved`, `Approved with conditions` or `Rejected` (a team's reject on a submitted
     CR is an objection the CAB sees), then for a decided one "by <name>", when, its conditions as
     a list or its reason. With no team row it says "No other team is impacted; only CAB approval
     is needed". On an approved CR it names the teams the CAB overrode ("Approved by the CAB while
-    these teams were pending: …" and "… objected: …") and lists every condition under
-    "Conditions" with "set by <name>" and "(CAB)" or "(team <team>)".
+    these teams were pending: …" and "… objected: …"). On an approved, implemented, failed or
+    closed CR it lists every condition under "Conditions" with "set by <name>" and "(CAB)" or
+    "(team <team>)", and once the CR was marked implemented "acknowledged by <name>, <time>".
   - Decision form: on a submitted CR, a row the user may decide for (as the API checks it: a user,
     not a service account, who is not the requester; the CAB row with the `cab` role, a team's row
     as an editor of that team, also after it decided) shows "Approve", "Approve with conditions"

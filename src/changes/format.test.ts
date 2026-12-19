@@ -1,8 +1,36 @@
 import { describe, expect, it } from "vitest";
 
 import type { Me } from "../api/me";
-import { adminMe, cabMe, pendingApproval, requesterMe, serviceMe, shopEditorMe, submittedCR, viewerMe } from "../test/changes";
-import { canDecide } from "./format";
+import {
+  adminMe,
+  cabMe,
+  implementedCR,
+  pendingApproval,
+  requesterMe,
+  serviceMe,
+  shopEditorMe,
+  submittedCR,
+  viewerMe,
+} from "../test/changes";
+import { canClose, canDecide } from "./format";
+
+describe("canClose", () => {
+  const cabServiceMe = { ...serviceMe, roles: ["viewer", "cab"], teams: [] };
+  it.each([
+    ["a cab user", cabMe, true],
+    ["a cab service account", cabServiceMe, false],
+    ["a viewer", viewerMe, false],
+    ["a viewer who is the requester", { ...viewerMe, subject: "requester-sub" }, false],
+    ["the requester, an editor", requesterMe, true],
+    ["an editor of a target's team", { ...shopEditorMe, teams: ["orders"] }, true],
+    ["an unrelated editor", shopEditorMe, false],
+    ["an admin", adminMe, true],
+    ["a service account of a target's team with editor", { ...serviceMe, roles: ["viewer", "editor"], teams: ["orders"] }, true],
+    ["nobody signed in", undefined, false],
+  ])("%s → %s", (_, me, want) => {
+    expect(canClose(me as Me | undefined, implementedCR, ["orders"])).toBe(want);
+  });
+});
 
 describe("canDecide", () => {
   const cab = pendingApproval();

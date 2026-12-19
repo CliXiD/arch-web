@@ -136,7 +136,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Submit, withdraw or cancel a change request */
+        /** Submit, withdraw, cancel, mark implemented or failed, or close a change request */
         post: operations["transition-change-request"];
         delete?: never;
         options?: never;
@@ -418,6 +418,15 @@ export interface components {
             text: string;
         };
         CRCondition: {
+            /**
+             * Format: date-time
+             * @description Null until the CR is marked implemented.
+             */
+            acknowledged_at: string | null;
+            /** @description Token subject of who marked the CR implemented; null until then. */
+            acknowledged_by: string | null;
+            /** @description Username of who marked the CR implemented; null until then. */
+            acknowledged_by_name: string | null;
             /** @enum {string} */
             as: "cab" | "team";
             /** @description cab-<n> or team-<team id>-<n>, n from 1 in the decision's order; stable while the decision stands. */
@@ -448,6 +457,21 @@ export interface components {
             taken_at: string;
             /** @description Nodes that reach a target, ordered by (distance, id); no target. */
             upstream: components["schemas"]["SnapshotEntry"][];
+        };
+        CRTimelineEntry: {
+            /** Format: date-time */
+            at: string;
+            /** @description Token subject of the actor; for a service account, its client id. */
+            by: string;
+            /** @description Username of the actor; for a service account, its client id. */
+            by_name: string;
+            /** @description The transition's note, or the CAB's reason for approved and rejected; null otherwise. */
+            note: string | null;
+            /**
+             * @description The status the CR moved to; draft for its creation.
+             * @enum {string}
+             */
+            status: "draft" | "submitted" | "approved" | "rejected" | "implemented" | "failed" | "closed" | "cancelled";
         };
         Change: {
             /** @enum {string} */
@@ -606,6 +630,8 @@ export interface components {
             submitted_at: string | null;
             /** @description Target node ids in the environment, sorted. A target may since have been deleted. */
             targets: string[];
+            /** @description One entry per status change, oldest first, read from the CR's change_log rows. */
+            timeline: components["schemas"]["CRTimelineEntry"][];
             title: string;
             /** Format: date-time */
             updated_at: string;
@@ -642,11 +668,15 @@ export interface components {
             title?: string;
         };
         ChangeRequestTransition: {
+            /** @description The ids of the CR's conditions, each confirmed met. With implemented, every condition once and nothing else; ignored otherwise. */
+            acknowledged_conditions?: string[];
+            /** @description Stored trimmed; blank is absent. Required with failed (what happened, was it rolled back); optional otherwise. Checked for secrets. */
+            note?: string;
             /**
-             * @description submitted from draft (submit), draft from submitted or rejected (withdraw), cancelled from draft, submitted or approved (cancel).
+             * @description submitted from draft (submit), draft from submitted or rejected (withdraw), cancelled from draft, submitted or approved (cancel), implemented or failed from approved, closed from implemented or failed.
              * @enum {string}
              */
-            to: "submitted" | "draft" | "cancelled";
+            to: "submitted" | "draft" | "cancelled" | "implemented" | "failed" | "closed";
         };
         CriticalityCounts: {
             /** Format: int64 */

@@ -7,10 +7,16 @@ import { App } from "../App";
 import { retiredClass } from "../impact/criticality";
 import {
   adminMe,
+  approvedCR,
+  cabMe,
+  closedCR,
   draftCR,
+  failedCR,
+  implementedCR,
   ordersApiNode,
   ordersEditorMe,
   requesterMe,
+  serviceMe,
   submittedCR,
   unrelatedEditorMe,
   viewerMe,
@@ -18,6 +24,7 @@ import {
 import { fakeAuthClient, type Reply, requestedUrls, stubApi, testConfig, testUser } from "../test/fakeAuth";
 import { environments } from "../test/impact";
 import { driftMessage } from "./ChangeRequestPage";
+import { formatTime } from "./format";
 
 function renderAt(path: string) {
   window.history.replaceState(null, "", path);
@@ -258,5 +265,227 @@ describe("change request actions", () => {
     current = { ...draftCR, title: "Theirs", version: 2 };
     await user.click(screen.getByRole("button", { name: "Reload" }));
     expect(await screen.findByDisplayValue("Theirs")).toBe(screen.getByLabelText("Title"));
+  });
+});
+
+describe("change request outcomes", () => {
+  const outcomeActions = ["Mark as implemented", "Mark as failed", "Close"];
+  const everyAction = ["Edit", "Submit", "Withdraw", "Cancel change request", ...outcomeActions];
+
+  async function visibleActions(cr: ChangeRequestDetail, me: unknown) {
+    stubCR(cr, { me });
+    const view = renderAt("/changes/7");
+    await screen.findByRole("heading", { name: "CR-7: Upgrade orders-api" });
+    await screen.findByRole("link", { name: "Orders API (orders-api)" });
+    const names = everyAction.filter((name) => screen.queryByRole("button", { name }));
+    view.unmount();
+    return names;
+  }
+
+  /** The bodies sent to /transitions, parsed. */
+  async function sentBodies(fetchMock: ReturnType<typeof stubApi>) {
+    const requests = fetchMock.mock.calls.map(([r]) => r as Request).filter((r) => r.url.endsWith("/transitions"));
+    return Promise.all(requests.map((r) => r.clone().json()));
+  }
+
+  it.each([
+    ["the requester", requesterMe],
+    ["an editor of a target's team", ordersEditorMe],
+    ["an admin", adminMe],
+  ])("offers %s the outcomes of an approved CR next to Cancel", async (_who, me) => {
+    expect(await visibleActions(approvedCR, me)).toEqual(["Cancel change request", "Mark as implemented", "Mark as failed"]);
+  });
+
+  it.each([
+    ["a viewer", viewerMe],
+    ["a cab viewer", cabMe],
+    ["an editor of an unrelated team", unrelatedEditorMe],
+  ])("hides the outcomes and Close of an approved CR from %s", async (_who, me) => {
+    const shown = await visibleActions(approvedCR, me);
+    expect(shown.filter((name) => outcomeActions.includes(name))).toEqual([]);
+  });
+
+  it.each([
+    ["an implemented", implementedCR],
+    ["a failed", failedCR],
+  ])("offers Close of %s CR to a cab viewer and an editor of a target's team, not to a viewer", async (_what, cr) => {
+    expect(await visibleActions(cr, cabMe)).toEqual(["Close"]);
+    expect(await visibleActions(cr, ordersEditorMe)).toEqual(["Close"]);
+    expect(await visibleActions(cr, viewerMe)).toEqual([]);
+    expect(await visibleActions(cr, { ...serviceMe, roles: ["viewer", "cab"], teams: [] })).toEqual([]);
+  });
+
+  it.each([
+    ["closed", closedCR],
+    ["cancelled", { ...approvedCR, status: "cancelled" as const }],
+  ])("shows no action on a %s CR, even to an admin", async (_what, cr) => {
+    for (const me of [adminMe, ordersEditorMe, requesterMe, cabMe]) {
+      expect(await visibleActions(cr, me)).toEqual([]);
+    }
+  });
+
+  it("asks to confirm every condition before marking implemented", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubCR(approvedCR, { transition: () => ({ body: implementedCR, headers: { ETag: '"4"' } }) });
+    renderAt("/changes/7");
+    await screen.findByRole("link", { name: "Orders API (orders-api)" });
+    await user.click(await screen.findByRole("button", { name: "Mark as implemented" }));
+
+    const form = screen.getByRole("form", { name: "Mark as implemented" });
+    const boxes = within(form).getAllByRole("checkbox");
+    expect(boxes).toHaveLength(2);
+    for (const box of boxes) expect(box).not.toBeChecked();
+    expect(within(form).getByLabelText("I confirm this condition was met: Run the smoke tests")).toBe(boxes[0]);
+    expect(within(form).getByLabelText("I confirm this condition was met: Deploy after 18:00")).toBe(boxes[1]);
+
+    await user.click(boxes[0]!);
+    await user.click(within(form).getByRole("button", { name: "Mark as implemented" }));
+    expect(await sentBodies(fetchMock)).toEqual([]);
+    expect(within(form).getByRole("alert")).toHaveTextContent("Fix the highlighted fields");
+    const group = within(form).getByRole("group", { name: "Conditions" });
+    expect(group).toHaveAttribute("aria-invalid", "true");
+    expect(group).toHaveAccessibleDescription("Confirm every condition");
+
+    await user.click(boxes[1]!);
+    await user.click(within(form).getByRole("button", { name: "Mark as implemented" }));
+    expect(await screen.findByText("Implemented", { selector: "dd" })).toBeInTheDocument();
+    expect(await sentBodies(fetchMock)).toEqual([{ to: "implemented", acknowledged_conditions: ["cab-1", "team-orders-1"] }]);
+    const sent = fetchMock.mock.calls.map(([r]) => r as Request).find((r) => r.url.endsWith("/transitions"));
+    expect(sent?.headers.get("If-Match")).toBe('"3"');
+    expect(screen.queryByRole("form", { name: "Mark as implemented" })).not.toBeInTheDocument();
+  });
+
+  it("confirms plainly when the CR has no conditions, and goes back without sending", async () => {
+    const user = userEvent.setup();
+    const plain = { ...approvedCR, conditions: [] };
+    const fetchMock = stubCR(plain, { transition: () => ({ body: { ...implementedCR, conditions: [] } }) });
+    renderAt("/changes/7");
+    await screen.findByRole("link", { name: "Orders API (orders-api)" });
+    await user.click(await screen.findByRole("button", { name: "Mark as implemented" }));
+    const form = screen.getByRole("form", { name: "Mark as implemented" });
+    expect(within(form).getByText("Mark this change request as implemented?")).toBeInTheDocument();
+    expect(within(form).queryByRole("checkbox")).not.toBeInTheDocument();
+
+    await user.click(within(form).getByRole("button", { name: "Back" }));
+    expect(screen.queryByRole("form", { name: "Mark as implemented" })).not.toBeInTheDocument();
+    expect(await sentBodies(fetchMock)).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Mark as implemented" }));
+    const again = screen.getByRole("form", { name: "Mark as implemented" });
+    await user.click(within(again).getByRole("button", { name: "Mark as implemented" }));
+    await expect.poll(() => sentBodies(fetchMock)).toEqual([{ to: "implemented", acknowledged_conditions: [] }]);
+  });
+
+  it("needs a note to mark failed", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubCR(approvedCR, { transition: () => ({ body: failedCR, headers: { ETag: '"4"' } }) });
+    renderAt("/changes/7");
+    await screen.findByRole("link", { name: "Orders API (orders-api)" });
+    await user.click(await screen.findByRole("button", { name: "Mark as failed" }));
+
+    const form = screen.getByRole("form", { name: "Mark as failed" });
+    const note = within(form).getByLabelText("What happened? Was it rolled back?");
+    expect(note).toBeRequired();
+    await user.type(note, "   ");
+    await user.click(within(form).getByRole("button", { name: "Mark as failed" }));
+    expect(await sentBodies(fetchMock)).toEqual([]);
+    expect(within(form).getByRole("alert")).toHaveTextContent("Fix the highlighted fields");
+    expect(note).toHaveAttribute("aria-invalid", "true");
+    expect(note).toHaveAccessibleDescription("Describe what happened");
+
+    await user.clear(note);
+    await user.type(note, "Rolled back at 18:40");
+    await user.click(within(form).getByRole("button", { name: "Mark as failed" }));
+    expect(await screen.findByText("Failed", { selector: "dd" })).toBeInTheDocument();
+    expect(await sentBodies(fetchMock)).toEqual([{ to: "failed", note: "Rolled back at 18:40" }]);
+  });
+
+  it("shows a secret found by the API under the note", async () => {
+    const user = userEvent.setup();
+    stubCR(approvedCR, {
+      transition: () => ({
+        status: 422,
+        body: {
+          type: "/problems/secret-detected",
+          title: "Unprocessable Entity",
+          status: 422,
+          detail: "fields look like secrets",
+          errors: [{ location: "body.note", message: "looks like a secret" }],
+        },
+      }),
+    });
+    renderAt("/changes/7");
+    await screen.findByRole("link", { name: "Orders API (orders-api)" });
+    await user.click(await screen.findByRole("button", { name: "Mark as failed" }));
+    const form = screen.getByRole("form", { name: "Mark as failed" });
+    await user.type(within(form).getByLabelText("What happened? Was it rolled back?"), "see https://u:p@host");
+    await user.click(within(form).getByRole("button", { name: "Mark as failed" }));
+
+    expect(await within(form).findByText("looks like a secret")).toBeInTheDocument();
+    const note = within(form).getByLabelText("What happened? Was it rolled back?");
+    expect(note).toHaveAttribute("aria-invalid", "true");
+    expect(note).toHaveAccessibleDescription("looks like a secret");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+
+  it("lets a cab viewer close an implemented CR after confirming", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubCR(implementedCR, { me: cabMe, transition: () => ({ body: closedCR, headers: { ETag: '"5"' } }) });
+    renderAt("/changes/7");
+    await user.click(await screen.findByRole("button", { name: "Close" }));
+    const confirm = screen.getByRole("group", { name: "Confirm close" });
+    expect(confirm).toHaveTextContent("Close this change request? Nothing about it can change afterwards.");
+
+    await user.click(within(confirm).getByRole("button", { name: "Keep it open" }));
+    expect(screen.queryByRole("group", { name: "Confirm close" })).not.toBeInTheDocument();
+    expect(await sentBodies(fetchMock)).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: "Close change request" }));
+    expect(await screen.findByText("Closed", { selector: "dd" })).toBeInTheDocument();
+    expect(await sentBodies(fetchMock)).toEqual([{ to: "closed" }]);
+    expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+  });
+
+  it("explains a 409 on an outcome", async () => {
+    const user = userEvent.setup();
+    stubCR(implementedCR, {
+      transition: () => ({
+        status: 409,
+        body: { type: "/problems/invalid-transition", title: "Conflict", status: 409, detail: "not allowed" },
+      }),
+    });
+    renderAt("/changes/7");
+    await user.click(await screen.findByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: "Close change request" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("This action isn't possible in the change request's current status");
+    expect(within(alert).getByRole("button", { name: "Reload" })).toBeInTheDocument();
+  });
+});
+
+describe("change request timeline", () => {
+  it("lists every status change, oldest first, with who, when and the note", async () => {
+    stubCR(failedCR, { me: viewerMe });
+    renderAt("/changes/7");
+
+    const region = await screen.findByRole("region", { name: "Timeline" });
+    const items = within(within(region).getByRole("list", { name: "Timeline" })).getAllByRole("listitem");
+    expect(items).toHaveLength(failedCR.timeline.length);
+    failedCR.timeline.forEach((entry, i) => {
+      expect(items[i]).toHaveTextContent(`by ${entry.by_name}, ${formatTime(entry.at)}`);
+    });
+    expect(items.map((li) => li.firstChild?.textContent)).toEqual(["Draft", "Submitted", "Approved", "Failed"]);
+    expect(items[2]).toHaveTextContent("Urgent fix");
+    expect(items[3]).toHaveTextContent("Rolled back at 18:40");
+    expect(items[0]?.querySelector("p")).toBeNull();
+  });
+
+  it("shows the draft entry of a new CR", async () => {
+    stubCR(draftCR, { me: viewerMe });
+    renderAt("/changes/7");
+    const list = await screen.findByRole("list", { name: "Timeline" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(list).getByRole("listitem")).toHaveTextContent("Draft by requester");
   });
 });
