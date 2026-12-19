@@ -132,3 +132,59 @@ export const historyPage2 = {
   ],
   next_cursor: null,
 };
+
+const nodeType = (id: string, kind: Node["kind"], name: string, attributes_schema: Record<string, unknown>) => ({
+  id,
+  kind,
+  name,
+  attributes_schema,
+  builtin: true,
+});
+
+/**
+ * /types for the Add node form. Service has every shape the form renders (a string, a string enum, a
+ * number with bounds, a boolean, an array of strings, lifecycle, criticality, a secret-named string
+ * and an object it skips), with runtime required; Database shares only port with it. Two application
+ * types to check the sort, and no external or team types.
+ */
+export const formTypes = {
+  node_types: [
+    nodeType("service", "application", "Service", {
+      type: "object",
+      properties: {
+        runtime: { type: "string" },
+        protocol: { type: "string", enum: ["http", "https", "grpc"] },
+        port: { type: "number", minimum: 1, maximum: 65535 },
+        public: { type: "boolean" },
+        urls: { type: "array", items: { type: "string" } },
+        lifecycle: { type: "string", enum: ["planned", "active", "deprecated", "retired"] },
+        criticality: { type: "string", enum: ["critical", "high", "medium", "low"] },
+        db_password: { type: "string" },
+        settings: { type: "object" },
+      },
+      required: ["runtime"],
+      additionalProperties: true,
+    }),
+    nodeType("batch-job", "application", "Batch job", { type: "object", properties: {} }),
+    nodeType("database", "infrastructure", "Database", {
+      type: "object",
+      properties: {
+        port: { type: "number" },
+        engine: { type: "string", enum: ["postgres", "mysql"] },
+      },
+    }),
+    nodeType("vpc", "network", "VPC", { type: "object", properties: {} }),
+  ],
+  edge_types: [],
+};
+
+/** The node the Add node form creates in dev. */
+export const createdNode: Node = {
+  ...ordersApi,
+  environment: "dev",
+  description: "",
+  tags: [],
+  attributes: { runtime: "go" },
+  source: "ui",
+  version: 1,
+};
