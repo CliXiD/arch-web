@@ -110,6 +110,23 @@ export interface paths {
         patch: operations["update-change-request"];
         trace?: never;
     };
+    "/api/v1/change-requests/{id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve, approve with conditions or reject a submitted change request as the CAB or as a required team */
+        post: operations["decide-change-request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/change-requests/{id}/transitions": {
         parameters: {
             query?: never;
@@ -395,6 +412,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ApprovalCondition: {
+            /** @description cab-<n> or team-<team id>-<n>, n from 1 in the decision's order; stable while the decision stands. */
+            id: string;
+            text: string;
+        };
+        CRCondition: {
+            /** @enum {string} */
+            as: "cab" | "team";
+            /** @description cab-<n> or team-<team id>-<n>, n from 1 in the decision's order; stable while the decision stands. */
+            id: string;
+            /** @description Username of the decider. */
+            set_by: string;
+            /** @description The team id; present only when as is team. */
+            team?: string;
+            text: string;
+        };
         CRSnapshot: {
             /** @description Per owner team of a listed node, its node counts in upstream and downstream. */
             by_team: {
@@ -513,9 +546,26 @@ export interface components {
             targets: string[];
             title: string;
         };
+        ChangeRequestDecision: {
+            /**
+             * @description Decide for the CAB (needs the cab role) or for a team (needs an editor of it).
+             * @enum {string}
+             */
+            as: "cab" | "team";
+            /** @description One line of text each, non-blank, stored trimmed. At least one with approve_with_conditions; none otherwise. Checked for secrets. */
+            conditions?: string[];
+            /** @enum {string} */
+            decision: "approve" | "approve_with_conditions" | "reject";
+            /** @description Required for reject, and for a CAB approval while a required team is pending or rejected. Checked for secrets. */
+            reason?: string;
+            /** @description Required when as is team; absent when as is cab. */
+            team?: string;
+        };
         ChangeRequestDetail: {
             /** @enum {string} */
             change_type: "normal";
+            /** @description Every condition of the current decisions: the CAB's first, then each team's by team id, each in its order. */
+            conditions: components["schemas"]["CRCondition"][];
             /** Format: date-time */
             created_at: string;
             description: string;
@@ -542,6 +592,8 @@ export interface components {
             requester: string;
             /** @description Username of the requester; for a service account, its client id. */
             requester_name: string;
+            /** @description The approvers recorded at the latest submit with their current decision: the CAB first, then teams by id. Empty while draft. */
+            required_approvals: components["schemas"]["RequiredApproval"][];
             rollback_plan: string;
             /** @description The latest impact snapshot; null while draft. */
             snapshot: components["schemas"]["CRSnapshot"] | null;
@@ -902,8 +954,8 @@ export interface components {
             email: string;
             /** @description Display name; for a service account, its client id. */
             name: string;
-            /** @description Effective roles, ordered viewer, editor, admin. */
-            roles: ("viewer" | "editor" | "admin")[];
+            /** @description Effective roles, ordered viewer, editor, admin, then cab, which is independent of the others. */
+            roles: ("viewer" | "editor" | "admin" | "cab")[];
             /** @description Token sub; for a service account, its client id. */
             subject: string;
             /** @description Teams from the token's teams claim; empty when absent. */
@@ -1006,6 +1058,26 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "unavailable";
+        };
+        RequiredApproval: {
+            /** @enum {string} */
+            as: "cab" | "team";
+            /** @description Empty unless approve_with_conditions. */
+            conditions: components["schemas"]["ApprovalCondition"][];
+            /**
+             * Format: date-time
+             * @description Null while pending.
+             */
+            decided_at: string | null;
+            /** @description Token subject of the decider; null while pending. */
+            decided_by: string | null;
+            /** @description Username of the decider; null while pending. */
+            decided_by_name: string | null;
+            reason: string | null;
+            /** @enum {string} */
+            status: "pending" | "approve" | "approve_with_conditions" | "reject";
+            /** @description The team id; present only when as is team. */
+            team?: string;
         };
         SnapshotEntry: {
             /**
@@ -1614,6 +1686,8 @@ export interface operations {
                 environment?: string;
                 /** @description Only CRs with a target that exists and is owned by this team. */
                 team?: string;
+                /** @description me: only submitted CRs, not requested by the caller, waiting for the caller's decision as the CAB (cab role) or as one of its teams (editor). Empty for a service account. */
+                awaiting?: "me";
                 /** @description Page size. */
                 limit?: number;
                 /** @description Opaque cursor from a previous page's next_cursor. */
@@ -1948,6 +2022,105 @@ export interface operations {
             };
             /** @description Precondition Required */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "decide-change-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRequestDecision"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequestDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
