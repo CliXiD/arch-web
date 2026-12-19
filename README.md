@@ -1,15 +1,16 @@
 # arch-web
 
 The Architecture E2E web app: a React 19 SPA (Vite, TypeScript, Tailwind 4, React Router 7,
-TanStack Query) that shows the landscape, node and impact views, the editors and the admin area,
-and will show the app-focus graph and the other admin pages.
+TanStack Query) that shows the landscape, node (with its focus graph) and impact views, the editors
+and the admin area, and will show the other admin pages.
 
 This first slice is the walking skeleton: runtime config, Keycloak sign-in (Authorization Code +
 PKCE, tokens in memory only, silent refresh), an app shell whose user menu comes from
 `GET /api/v1/me`, and RP-initiated sign-out. The impact slice adds the impact analysis at
 `/impact/:env/:id`. The change request slice adds `/changes`, `/changes/new` and `/changes/:id`.
 The landscape slice adds the header's Main navigation and the landscape at `/`. The node page
-slice adds `/nodes/:env/:id`, a node's details with its edges as a list. The approvals
+slice adds `/nodes/:env/:id`, a node's details with its edges as a list, and the neighbourhood
+slice its Overview tab's focus graph, 1 to 3 hops around the node. The approvals
 slice adds the approvals panel and decision forms on `/changes/:id`, and `/approvals`. The add
 node slice adds `/nodes/new`, a form to create a node, and the landscape's Add node links. The edit
 slice adds `/nodes/:env/:id/edit`, the same form for an existing node, and Edit, Delete and
@@ -260,8 +261,23 @@ to `/`.
     the newer values and the newer version.
   - Tabs: Overview, Edges and History, a WAI-ARIA tablist (arrow keys, Home and End select a tab).
     The active tab lives only in `?tab=` (`edges`, `history`; none or an unknown value is
-    Overview), replacing the history entry and keeping other parameters. Overview says
-    "The focus graph is coming with the next release" for now.
+    Overview), replacing the history entry and keeping other parameters.
+  - Overview tab: the focus graph, from
+    `GET /api/v1/nodes/{environment}/{id}/neighbourhood?depth=<n>`, as columns of links in plain
+    HTML (no canvas). "Called by / depended on by" (incoming `calls`, `depends_on`) comes before
+    the node, then "Calls / depends on" (outgoing `calls`, `depends_on`), "Runs on", "Stores data
+    in", "Owned by" (outgoing `runs_on`, `stores_data_in`, `owned_by`) and "Other links": every
+    other edge of the node, each labelled with its type and direction (`audits (outgoing)`,
+    `routes_via (incoming)`). Outgoing `routes_via` is not shown; its network paths come later. A
+    neighbour sits in each column one of the node's edges places it in, as its name (a link to its
+    page), type and owner team; an empty column says "None". Nodes 2 or 3 hops away are nested,
+    once, under a direct neighbour on one of their shortest one-direction paths, with "2 hops" or
+    "3 hops"; the first column, then the smallest neighbour id, wins a tie. Columns order their
+    neighbours by name, then id. The "Depth" control (1, 2, 3) lives in `?depth=` (absent or any
+    other value is 1), replacing the history entry and keeping other parameters. It loads only on
+    the Overview tab, after the node has loaded. "Loading the focus graph…" while it loads;
+    "Couldn't load the focus graph" with "Try again" on an error; "This node has no links yet",
+    without the Depth control, when the node has no neighbours.
   - Edges tab (NFR-006, the list alternative to the focus graph): "Outgoing" and "Incoming" tables
     with Type, To or From (a link to that node's page) and Attributes ("None" when empty), from
     `GET /api/v1/edges?environment=&from=` / `&to=` with `limit=500`, following every `next_cursor`

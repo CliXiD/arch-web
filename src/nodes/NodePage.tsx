@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 
 import { useTeams } from "../api/graph";
 import { ApiError, useMe } from "../api/me";
-import { type Node, useNode, useNodeEdges, useNodeHistory } from "../api/nodes";
+import { type Node, useNeighbourhood, useNode, useNodeEdges, useNodeHistory } from "../api/nodes";
 import { formatTime } from "../changes/format";
 import { buttonClass } from "../components/StatusMessage";
 import { impactPath } from "../impact/paths";
@@ -11,14 +11,13 @@ import { canEditNode } from "./access";
 import { Attributes } from "./Attributes";
 import { DeleteNode } from "./DeleteNode";
 import { EdgeTable } from "./EdgeTable";
+import { depthOf, FocusPanel } from "./FocusGraph";
 import { HistoryPanel } from "./HistoryPanel";
 import { NodeNotFound } from "./NodeNotFound";
 import { NodeTabs, type TabId, tabOf } from "./NodeTabs";
 import { editNodePath } from "./paths";
 import { formatRelative } from "./relativeTime";
 import { StaleAlert } from "./StaleAlert";
-
-const placeholder = "The focus graph is coming with the next release";
 
 function Details({ node }: { node: Node }) {
   const rows: [string, ReactNode][] = [
@@ -102,7 +101,8 @@ type EdgesQuery = ReturnType<typeof useNodeEdges>;
  * /nodes/:env/:id: a node's details and attributes, with Overview, Edges and History tabs (the
  * active one in ?tab=) and an Impact action. Admins and editors of the owner team also get Edit and
  * Delete (display only, the API is the access control); everyone else sees "Owned by <team>". A 412
- * on Delete offers Reload, which refetches the node. The Edges tab lists every outgoing and incoming edge,
+ * on Delete offers Reload, which refetches the node. The Overview tab shows the focus graph at the
+ * depth in ?depth= (1 to 3, default 1). The Edges tab lists every outgoing and incoming edge,
  * the list alternative to the focus graph; the History tab lists the change entries of the node and
  * its edges, newest first. [SPEC-app-focus-view-01], -04, -05, [NFR-006], [SPEC-editing-history-04],
  * -05, -07, [SPEC-identity-access-05]
@@ -116,6 +116,8 @@ export function NodePage() {
   const outgoing = useNodeEdges(env, id, "from", edgesEnabled);
   const incoming = useNodeEdges(env, id, "to", edgesEnabled);
   const history = useNodeHistory(env, id, tab === "history" && node.isSuccess);
+  const depth = depthOf(searchParams.get("depth"));
+  const neighbourhood = useNeighbourhood(env, id, depth, tab === "overview" && node.isSuccess);
   const me = useMe();
   const teams = useTeams();
   const [stale, setStale] = useState(false);
@@ -126,6 +128,16 @@ export function NodePage() {
         const updated = new URLSearchParams(params);
         if (next === "overview") updated.delete("tab");
         else updated.set("tab", next);
+        return updated;
+      },
+      { replace: true },
+    );
+
+  const onDepth = (next: number) =>
+    setSearchParams(
+      (params) => {
+        const updated = new URLSearchParams(params);
+        updated.set("depth", String(next));
         return updated;
       },
       { replace: true },
@@ -188,7 +200,7 @@ export function NodePage() {
         ) : tab === "history" ? (
           <HistoryPanel history={history} />
         ) : (
-          <p className="text-sm text-slate-600">{placeholder}</p>
+          <FocusPanel env={env} query={neighbourhood} depth={depth} onDepth={onDepth} />
         )}
       </NodeTabs>
     </div>

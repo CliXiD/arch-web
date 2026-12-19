@@ -8,9 +8,16 @@ import { adminMe, ordersEditorMe, shopEditorMe, viewerMe } from "../test/changes
 import { editorMe, fakeAuthClient, type Reply, requestedUrls, stubApi, testConfig, testUser } from "../test/fakeAuth";
 import { environments } from "../test/impact";
 import { teams } from "../test/landscape";
-import { emptyPage, incomingPage, ordersApi, outgoingPage1, outgoingPage2 } from "../test/nodes";
-
-const placeholder = "The focus graph is coming with the next release";
+import {
+  emptyPage,
+  incomingPage,
+  lonelyNeighbourhood,
+  neighbourhood1,
+  neighbourhood2,
+  ordersApi,
+  outgoingPage1,
+  outgoingPage2,
+} from "../test/nodes";
 
 const notFound: Reply = {
   status: 404,
@@ -29,11 +36,21 @@ function pagedEdges(url: URL): Reply {
   return { body: incomingPage };
 }
 
-/** Stubs /me, orders-api in prod with node, and /edges with edges. */
-function stubNode(node: Reply | (() => Reply | Promise<Reply>), edges: Reply | ((url: URL) => Reply) = pagedEdges) {
+/** neighbourhood1 at depth 1, neighbourhood2 at any other depth. */
+function neighbourhoodByDepth(url: URL): Reply {
+  return { body: (url.searchParams.get("depth") ?? "1") === "1" ? neighbourhood1 : neighbourhood2 };
+}
+
+/** Stubs /me, orders-api in prod with node, /edges with edges and its neighbourhood with neighbours. */
+function stubNode(
+  node: Reply | (() => Reply | Promise<Reply>),
+  edges: Reply | ((url: URL) => Reply) = pagedEdges,
+  neighbours: Reply | ((url: URL) => Reply | Promise<Reply>) = neighbourhoodByDepth,
+) {
   return stubApi({
     "/api/v1/me": { body: editorMe },
     "/api/v1/nodes/prod/orders-api": node,
+    "/api/v1/nodes/prod/orders-api/neighbourhood": neighbours,
     "/api/v1/nodes/prod/missing": notFound,
     "/api/v1/edges": edges,
     "/api/v1/history": { body: emptyPage },
@@ -47,6 +64,10 @@ function renderAt(path: string) {
 
 function edgeUrls(fetchMock: ReturnType<typeof stubApi>) {
   return requestedUrls(fetchMock).filter((u) => u.pathname === "/api/v1/edges");
+}
+
+function neighbourhoodUrls(fetchMock: ReturnType<typeof stubApi>) {
+  return requestedUrls(fetchMock).filter((u) => u.pathname === "/api/v1/nodes/prod/orders-api/neighbourhood");
 }
 
 function nodeUrls(fetchMock: ReturnType<typeof stubApi>) {
@@ -145,7 +166,7 @@ describe("node page", () => {
     expect(screen.getByRole("tab", { name: "Edges" })).toHaveAttribute("tabIndex", "-1");
     const panel = screen.getByRole("tabpanel", { name: "Overview" });
     expect(overview).toHaveAttribute("aria-controls", panel.id);
-    expect(panel).toHaveTextContent(placeholder);
+    expect(await within(panel).findByRole("region", { name: "Calls / depends on" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "Edges" }));
     expect(window.location.search).toBe("?view=keep&tab=edges");
@@ -158,7 +179,7 @@ describe("node page", () => {
     expect(history).toHaveFocus();
     expect(history).toHaveAttribute("aria-selected", "true");
     expect(await within(screen.getByRole("tabpanel", { name: "History" })).findByText("No changes recorded")).toBeInTheDocument();
-    expect(screen.getByRole("tabpanel", { name: "History" })).not.toHaveTextContent(placeholder);
+    expect(screen.queryByRole("region", { name: "Calls / depends on" })).not.toBeInTheDocument();
 
     await user.keyboard("{ArrowRight}");
     expect(window.location.search).toBe("?view=keep");
@@ -199,7 +220,9 @@ describe("node page", () => {
 
     renderAt("/nodes/prod/orders-api?tab=bogus");
     expect(await screen.findByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tabpanel", { name: "Overview" })).toHaveTextContent(placeholder);
+    expect(
+      await within(screen.getByRole("tabpanel", { name: "Overview" })).findByRole("region", { name: "Calls / depends on" }),
+    ).toBeInTheDocument();
   });
 
   it("lists every outgoing edge across pages and every incoming edge", async () => {
@@ -273,7 +296,7 @@ describe("node page", () => {
     const fetchMock = stubNode({ body: ordersApi });
     renderAt("/nodes/prod/orders-api");
 
-    expect(await screen.findByRole("tabpanel", { name: "Overview" })).toHaveTextContent(placeholder);
+    expect(await screen.findByRole("region", { name: "Calls / depends on" })).toBeInTheDocument();
     expect(edgeUrls(fetchMock)).toHaveLength(0);
   });
 
@@ -342,7 +365,7 @@ type Sent = { method: string; ifMatch: string | null };
 
 /**
  * Stubs /me with me, /teams with orders, orders-api in prod (GET answers get(), DELETE remove(), each
- * DELETE landing in sent), its edges, and the prod landscape.
+ * DELETE landing in sent), its edges, its neighbourhood, and the prod landscape.
  */
 function stubWrite({
   me = ordersEditorMe,
@@ -364,6 +387,7 @@ function stubWrite({
       sent.push({ method: request.method, ifMatch: request.headers.get("If-Match") });
       return remove();
     },
+    "/api/v1/nodes/prod/orders-api/neighbourhood": { body: neighbourhood1 },
     "/api/v1/edges": edges,
     "/api/v1/history": { body: emptyPage },
     "/api/v1/environments": { body: environments },
@@ -535,5 +559,162 @@ describe("node page Edit and Delete", () => {
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(message);
     expect(screen.queryByText(/db down/)).not.toBeInTheDocument();
+  });
+});
+
+describe("node page focus graph", () => {
+  const columnNames = [
+    "Called by / depended on by",
+    "Calls / depends on",
+    "Runs on",
+    "Stores data in",
+    "Owned by",
+    "Other links",
+  ];
+
+  it("shows the named columns around the node, with None in the empty ones", async () => {
+    const fetchMock = stubNode({ body: ordersApi });
+    renderAt("/nodes/prod/orders-api");
+
+    const panel = await screen.findByRole("tabpanel", { name: "Overview" });
+    await within(panel).findByRole("region", { name: "Calls / depends on" });
+    expect(within(panel).getAllByRole("region").map((r) => r.querySelector("h3")?.textContent)).toEqual(columnNames);
+    const column = (name: string) => within(panel).getByRole("region", { name });
+    expect(column("Runs on")).toHaveTextContent("None");
+    for (const name of columnNames.filter((n) => n !== "Runs on")) {
+      expect(column(name)).not.toHaveTextContent("None");
+    }
+    // The node sits between the incoming and the outgoing columns.
+    const root = within(panel).getByText("Orders API");
+    expect(column("Called by / depended on by").compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(root.compareDocumentPosition(column("Calls / depends on")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    expect(column("Other links")).toHaveTextContent("audits (outgoing)");
+    const urls = neighbourhoodUrls(fetchMock);
+    expect(urls).toHaveLength(1);
+    expect(urls[0]?.searchParams.get("depth")).toBe("1");
+  });
+
+  it("links each neighbour to its page and leaves out outgoing routes_via", async () => {
+    stubNode({ body: ordersApi });
+    renderAt("/nodes/prod/orders-api");
+
+    const panel = await screen.findByRole("tabpanel", { name: "Overview" });
+    const column = async (name: string) => within(panel).findByRole("region", { name });
+    const links: [string, string, string][] = [
+      ["Calls / depends on", "Payments API", "payments-api"],
+      ["Stores data in", "Orders DB", "orders-db"],
+      ["Called by / depended on by", "Web shop", "web-shop"],
+      ["Owned by", "Orders team", "orders-team"],
+      ["Other links", "Audit log", "audit-log"],
+    ];
+    for (const [name, label, id] of links) {
+      expect(within(await column(name)).getByRole("link", { name: label })).toHaveAttribute("href", `/nodes/prod/${id}`);
+    }
+    expect(within(await column("Calls / depends on")).getByRole("listitem")).toHaveTextContent("service · payments");
+    expect(within(panel).queryByRole("link", { name: "VPC prod" })).not.toBeInTheDocument();
+    expect(panel).not.toHaveTextContent("vpc-prod");
+  });
+
+  it("changes Depth in the URL, keeping other params, and shows deeper nodes under their parent", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubNode({ body: ordersApi });
+    renderAt("/nodes/prod/orders-api?view=keep");
+
+    const depth = await screen.findByRole("combobox", { name: "Depth" });
+    expect(depth).toHaveValue("1");
+    await screen.findByRole("region", { name: "Calls / depends on" });
+    expect(screen.queryByText("2 hops")).not.toBeInTheDocument();
+
+    await user.selectOptions(depth, "2");
+    expect(window.location.search).toBe("?view=keep&depth=2");
+    expect(screen.getByRole("combobox", { name: "Depth" })).toHaveValue("2");
+    const calls = screen.getByRole("region", { name: "Calls / depends on" });
+    const paymentsDb = await within(calls).findByRole("link", { name: "Payments DB" });
+    expect(paymentsDb).toHaveAttribute("href", "/nodes/prod/payments-db");
+    const parent = within(calls).getByRole("link", { name: "Payments API" }).closest("li") as HTMLElement;
+    expect(within(parent).getByRole("link", { name: "Payments DB" }).closest("li")).toHaveTextContent("2 hops");
+    const calledBy = screen.getByRole("region", { name: "Called by / depended on by" });
+    const webShop = within(calledBy).getByRole("link", { name: "Web shop" }).closest("li") as HTMLElement;
+    expect(within(webShop).getByRole("link", { name: "Mobile app" }).closest("li")).toHaveTextContent("2 hops");
+
+    expect(neighbourhoodUrls(fetchMock).map((u) => u.searchParams.get("depth"))).toEqual(["1", "2"]);
+
+    await user.click(screen.getByRole("tab", { name: "Edges" }));
+    expect(window.location.search).toBe("?view=keep&depth=2&tab=edges");
+  });
+
+  it("reads the depth from the URL, and 1 for any other value", async () => {
+    const fetchMock = stubNode({ body: ordersApi });
+    const { unmount } = renderAt("/nodes/prod/orders-api?depth=3");
+    expect(await screen.findByRole("combobox", { name: "Depth" })).toHaveValue("3");
+    await screen.findByRole("region", { name: "Calls / depends on" });
+    unmount();
+
+    renderAt("/nodes/prod/orders-api?depth=7");
+    expect(await screen.findByRole("combobox", { name: "Depth" })).toHaveValue("1");
+    await screen.findByRole("region", { name: "Calls / depends on" });
+    expect(neighbourhoodUrls(fetchMock).map((u) => u.searchParams.get("depth"))).toEqual(["3", "1"]);
+  });
+
+  it("shows loading until the neighbourhood arrives", async () => {
+    let reply: (r: Reply) => void = () => {};
+    const deferred = new Promise<Reply>((resolve) => {
+      reply = resolve;
+    });
+    stubNode({ body: ordersApi }, pagedEdges, () => deferred);
+    renderAt("/nodes/prod/orders-api");
+
+    expect(await screen.findByText("Loading the focus graph…")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("region", { name: "Calls / depends on" })).not.toBeInTheDocument();
+
+    reply({ body: neighbourhood1 });
+    expect(await screen.findByRole("region", { name: "Calls / depends on" })).toBeInTheDocument();
+    expect(screen.queryByText("Loading the focus graph…")).not.toBeInTheDocument();
+  });
+
+  it("shows an error without the problem's detail, and Try again requests it again", async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    const fetchMock = stubNode({ body: ordersApi }, pagedEdges, (url) => (fail ? serverError : neighbourhoodByDepth(url)));
+    renderAt("/nodes/prod/orders-api");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load the focus graph");
+    expect(screen.queryByText(/database exploded/)).not.toBeInTheDocument();
+    expect(neighbourhoodUrls(fetchMock)).toHaveLength(1);
+
+    fail = false;
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("region", { name: "Calls / depends on" })).toBeInTheDocument();
+    expect(neighbourhoodUrls(fetchMock)).toHaveLength(2);
+  });
+
+  it("shows This node has no links yet without the Depth control", async () => {
+    stubNode({ body: ordersApi }, pagedEdges, { body: lonelyNeighbourhood });
+    renderAt("/nodes/prod/orders-api");
+
+    expect(await screen.findByText("This node has no links yet")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Depth" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Calls / depends on" })).not.toBeInTheDocument();
+  });
+
+  it("requests no neighbourhood on the Edges and History tabs", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubNode({ body: ordersApi });
+    renderAt("/nodes/prod/orders-api?tab=edges");
+
+    expect(await screen.findByRole("table", { name: "Outgoing" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "History" }));
+    expect(await within(screen.getByRole("tabpanel", { name: "History" })).findByText("No changes recorded")).toBeInTheDocument();
+    expect(neighbourhoodUrls(fetchMock)).toHaveLength(0);
+  });
+
+  it("requests no neighbourhood for a missing node", async () => {
+    const fetchMock = stubNode({ body: ordersApi });
+    renderAt("/nodes/prod/missing");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Node prod/missing not found");
+    expect(requestedUrls(fetchMock).filter((u) => u.pathname.endsWith("/neighbourhood"))).toHaveLength(0);
   });
 });

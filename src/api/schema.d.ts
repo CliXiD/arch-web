@@ -321,6 +321,23 @@ export interface paths {
         patch: operations["update-node"];
         trace?: never;
     };
+    "/api/v1/nodes/{environment}/{id}/neighbourhood": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A node and the nodes and edges within depth hops of it */
+        get: operations["get-node-neighbourhood"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/teams": {
         parameters: {
             query?: never;
@@ -400,6 +417,23 @@ export interface paths {
         };
         /** Readiness: database reachable and migrations current */
         get: operations["get-readyz"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schema/arch.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The JSON Schema (2020-12) of a team YAML document */
+        get: operations["get-yaml-schema"];
         put?: never;
         post?: never;
         delete?: never;
@@ -990,6 +1024,43 @@ export interface components {
             subject: string;
             /** @description Teams from the token's teams claim; empty when absent. */
             teams: string[];
+        };
+        Neighbourhood: {
+            edges: components["schemas"]["Edge"][];
+            node: components["schemas"]["Node"];
+            nodes: components["schemas"]["NeighbourhoodNode"][];
+            /** @description Always empty in this version. */
+            paths: components["schemas"]["NeighbourhoodPath"][];
+        };
+        NeighbourhoodNode: {
+            /**
+             * @description The node's criticality attribute; null when unset or not one of the fixed values.
+             * @enum {string|null}
+             */
+            criticality: "critical" | "high" | "medium" | "low" | null;
+            /**
+             * Format: int64
+             * @description The shorter of the shortest hop counts from the focus node along edges and against them, each in one direction only.
+             */
+            distance: number;
+            id: string;
+            /** @enum {string} */
+            kind: "application" | "infrastructure" | "network" | "external" | "team";
+            /**
+             * @description The node's lifecycle attribute; null when unset or not one of the fixed values.
+             * @enum {string|null}
+             */
+            lifecycle: "planned" | "active" | "deprecated" | "retired" | null;
+            name: string;
+            owner: string;
+            tags: string[];
+            type: string;
+        };
+        NeighbourhoodPath: {
+            /** Format: uuid */
+            edge_uid: string;
+            /** @description Node ids of the path. */
+            via: string[];
         };
         Node: {
             attributes: {
@@ -3836,6 +3907,95 @@ export interface operations {
             };
         };
     };
+    "get-node-neighbourhood": {
+        parameters: {
+            query?: {
+                /** @description Hops from the node, counted in each direction on its own. */
+                depth?: number;
+            };
+            header?: never;
+            path: {
+                environment: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Neighbourhood"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "list-teams": {
         parameters: {
             query?: never;
@@ -4288,6 +4448,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReadinessReport"];
+                };
+            };
+        };
+    };
+    "get-yaml-schema": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/schema+json": Record<string, never>;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
         };

@@ -10,6 +10,9 @@ export type Edge = components["schemas"]["Edge"];
 export type Change = components["schemas"]["Change"];
 export type NodeCreate = components["schemas"]["NodeCreate"];
 export type NodePatch = components["schemas"]["NodePatch"];
+/** A node and the nodes and edges within 1 to 3 hops of it. [SPEC-app-focus-view-01] */
+export type Neighbourhood = components["schemas"]["Neighbourhood"];
+export type NeighbourhoodNode = components["schemas"]["NeighbourhoodNode"];
 
 /** The ApiError of a failed response: its status and problem type, never the body. */
 function apiError(response: Response, error: unknown): ApiError {
@@ -58,6 +61,27 @@ export function useNode(env: string, id: string) {
       if (!data) throw apiError(response, error);
       return data;
     },
+    retry: false,
+  });
+}
+
+/**
+ * GET /api/v1/nodes/{environment}/{id}/neighbourhood: the node, every node within depth hops of it
+ * in either direction and the edges among them, for the focus graph. [SPEC-app-focus-view-01]
+ */
+export function useNeighbourhood(env: string, id: string, depth: number, enabled: boolean) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["nodes", "neighbourhood", env, id, depth],
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET("/api/v1/nodes/{environment}/{id}/neighbourhood", {
+        params: { path: { environment: env, id }, query: { depth } },
+        signal,
+      });
+      if (!data) throw apiError(response, error);
+      return data;
+    },
+    enabled,
     retry: false,
   });
 }
