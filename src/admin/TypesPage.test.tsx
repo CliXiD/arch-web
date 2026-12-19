@@ -491,6 +491,31 @@ describe("types page", () => {
       );
     });
 
+    it("moves focus to the form's heading and back to Edit on Cancel", async () => {
+      const user = userEvent.setup();
+      stubTypes();
+      renderAt("/admin/types");
+
+      const form = await openForm(user, "Edit Cache", "Edit Cache");
+      expect(within(form).getByRole("heading", { name: "Edit Cache" })).toHaveFocus();
+      await user.click(within(form).getByRole("button", { name: "Cancel" }));
+      expect(screen.getByRole("button", { name: "Edit Cache" })).toHaveFocus();
+    });
+
+    it("returns focus to Add a node type after a create", async () => {
+      const user = userEvent.setup();
+      stubTypes(undefined, (w) => ({ status: 201, body: w.body }));
+      renderAt("/admin/types");
+
+      const form = await openForm(user, "Add a node type", "Add a node type");
+      expect(within(form).getByRole("heading", { name: "Add a node type" })).toHaveFocus();
+      await user.type(within(form).getByRole("textbox", { name: "Id" }), "batch");
+      await user.type(within(form).getByRole("textbox", { name: "Name" }), "Batch");
+      await user.click(within(form).getByRole("button", { name: "Create node type" }));
+      await waitFor(() => expect(screen.queryByRole("form")).not.toBeInTheDocument());
+      expect(screen.getByRole("button", { name: "Add a node type" })).toHaveFocus();
+    });
+
     it("locks a built-in type's existing attributes but not new ones", async () => {
       const user = userEvent.setup();
       const { writes } = stubTypes();

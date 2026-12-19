@@ -547,7 +547,8 @@ to `/`.
     `{"type":"object","properties":{}}`.
   - "Edit <name>" opens the same form, "Edit <name>", with Id (and Kind) as text. "Save" sends
     `PATCH .../{id}` with only what changed (name, attributes_schema, allowed), and nothing when
-    nothing did.
+    nothing did. One form is open at a time, above the tables: opening it scrolls to it and moves
+    focus to its heading, and closing it returns focus to the button that opened it.
   - The attribute editor reads and writes the schema subset (SPEC-model-03): per attribute Field
     name, Data type (String, Number, Boolean, List of strings), Enum values (String and Number),
     Minimum and Maximum (Number), Required and "Remove <name>"; changing the type drops the

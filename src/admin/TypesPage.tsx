@@ -57,9 +57,19 @@ export function TypesPage() {
   // The outcome of a write that its row or form can't show (it may be gone).
   const [notice, setNotice] = useState<string>();
 
+  // The Add or Edit button that opened the form, to return focus to when it closes.
+  const opener = useRef<HTMLElement | null>(null);
+
   const open = (state: FormState) => {
     setNotice(undefined);
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setForm(state);
+  };
+
+  const close = () => {
+    setForm(undefined);
+    // The button may be gone (e.g. its type no longer exists); then focus stays where it is.
+    if (opener.current?.isConnected) opener.current.focus();
   };
 
   return (
@@ -96,7 +106,7 @@ export function TypesPage() {
               key={`${form.which}-${form.type?.id ?? ""}`}
               which={form.which}
               type={form.type}
-              onClose={() => setForm(undefined)}
+              onClose={close}
               onNotice={setNotice}
             />
           )}
@@ -377,6 +387,7 @@ function TypeForm({
   // The id sent, for the conflict message.
   const [sentId, setSentId] = useState("");
   const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const idFieldId = useId();
   const kindFieldId = useId();
   const nameFieldId = useId();
@@ -386,6 +397,12 @@ function TypeForm({
   const updateNode = useUpdateNodeType();
   const updateEdge = useUpdateEdgeType();
   const mutation = editing ? (which === "node" ? updateNode : updateEdge) : which === "node" ? createNode : createEdge;
+
+  // The form opens above the tables: bring it into view and move focus to its heading.
+  useEffect(() => {
+    headingRef.current?.focus();
+    headingRef.current?.scrollIntoView?.({ block: "start" });
+  }, []);
 
   const pattern = which === "node" ? idPattern : edgeTypeIdPattern;
   const patternMessage = which === "node" ? idMessage : edgeTypeIdMessage;
@@ -483,7 +500,7 @@ function TypeForm({
       className="flex max-w-3xl flex-col gap-4 rounded-md border border-slate-200 bg-slate-50 p-4"
       noValidate
     >
-      <h3 id={headingId} className="text-lg font-semibold">
+      <h3 ref={headingRef} id={headingId} tabIndex={-1} className="text-lg font-semibold focus:outline-none">
         {heading}
       </h3>
       {alerts.length > 0 && (
@@ -518,7 +535,6 @@ function TypeForm({
               value={id}
               onChange={(e) => changed(setId)(e.target.value)}
               className={`${inputClass} w-full`}
-              autoFocus
               {...aria(idFieldId, idMessages)}
             />
             <FieldMessage id={`${idFieldId}-error`} messages={idMessages} />
@@ -556,7 +572,6 @@ function TypeForm({
           value={name}
           onChange={(e) => changed(setName)(e.target.value)}
           className={`${inputClass} w-full`}
-          autoFocus={editing}
           {...aria(nameFieldId, nameMessages)}
         />
         <FieldMessage id={`${nameFieldId}-error`} messages={nameMessages} />
