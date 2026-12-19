@@ -5,7 +5,10 @@ import { currentNavLinkClass, isCurrent, type NavEntry, navLinkClass } from "../
 import { isAdmin } from "./access";
 
 /** The admin pages, in order. Later admin pages add their entries here. */
-const adminEntries: NavEntry[] = [{ label: "Teams", to: "/admin/teams", match: ["/admin/teams"] }];
+const adminEntries: NavEntry[] = [
+  { label: "Teams", to: "/admin/teams", match: ["/admin/teams"] },
+  { label: "Environments", to: "/admin/environments", match: ["/admin/environments"] },
+];
 
 /**
  * /admin/*: the admin role guard, then the Admin sub-navigation and the admin page. A user without
