@@ -11,8 +11,12 @@ export type ChangeRequestPatch = components["schemas"]["ChangeRequestPatch"];
 export type CRSnapshot = components["schemas"]["CRSnapshot"];
 export type SnapshotEntry = components["schemas"]["SnapshotEntry"];
 export type CRStatus = ChangeRequest["status"];
-/** The moves POST /change-requests/{id}/transitions accepts: submit, withdraw and cancel. */
-export type CRTransition = components["schemas"]["ChangeRequestTransition"]["to"];
+/** The body of POST /change-requests/{id}/transitions. [SPEC-change-management-02] */
+export type ChangeRequestTransition = components["schemas"]["ChangeRequestTransition"];
+/** The moves it accepts: submit, withdraw, cancel, mark implemented or failed, and close. */
+export type CRTransition = ChangeRequestTransition["to"];
+/** One status change of a CR, oldest first in its timeline. [SPEC-change-management-10] */
+export type CRTimelineEntry = components["schemas"]["CRTimelineEntry"];
 export type Node = components["schemas"]["Node"];
 /** A required approver of a submitted CR with its current decision. [SPEC-change-management-07] */
 export type RequiredApproval = components["schemas"]["RequiredApproval"];
@@ -227,15 +231,26 @@ export function useUpdateChangeRequest(id: number) {
   });
 }
 
-/** POST /api/v1/change-requests/{id}/transitions with If-Match: submit, withdraw or cancel. */
+/**
+ * POST /api/v1/change-requests/{id}/transitions with If-Match: submit, withdraw, cancel, mark
+ * implemented (with the acknowledged conditions) or failed (with a note), or close.
+ */
 export function useTransitionChangeRequest(id: number) {
   const api = useApi();
   const store = useStoreChangeRequest();
   return useMutation({
-    mutationFn: async ({ etag, to }: { etag: string; to: CRTransition }): Promise<ChangeRequestState> => {
+    mutationFn: async ({
+      etag,
+      to,
+      acknowledged_conditions,
+      note,
+    }: { etag: string } & ChangeRequestTransition): Promise<ChangeRequestState> => {
+      const body: ChangeRequestTransition = { to };
+      if (acknowledged_conditions !== undefined) body.acknowledged_conditions = acknowledged_conditions;
+      if (note !== undefined) body.note = note;
       const { data, error, response } = await api.POST("/api/v1/change-requests/{id}/transitions", {
         params: { path: { id }, header: { "If-Match": etag } },
-        body: { to },
+        body,
       });
       if (!data) throw apiError(response, error);
       return { cr: data, etag: response.headers.get("ETag") ?? "" };
