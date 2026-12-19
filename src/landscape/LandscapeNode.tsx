@@ -65,7 +65,9 @@ function KindIcon({ kind }: { kind: Kind }) {
 export function LandscapeNode({ data }: NodeProps<LandscapeFlowNode>) {
   const labels = useContext(LabelsContext);
   return (
-    <div className="flex w-44 items-start gap-2">
+    // Icon only: a compact card with the icon centred, not the full-width card. The layout still
+    // reserves nodeWidth, so the spacing doesn't change.
+    <div className={labels ? "flex w-44 items-start gap-2" : "flex items-center justify-center"}>
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <KindIcon kind={data.kind} />
       {labels && (

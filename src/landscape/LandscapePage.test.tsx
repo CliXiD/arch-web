@@ -81,6 +81,7 @@ describe("landscape page", () => {
     const graph = await screen.findByRole("region", { name: "Landscape graph" });
 
     const ordersApi = await within(graph).findByLabelText("Orders API, application Service, owner orders");
+    expect(ordersApi.firstElementChild).toHaveClass("w-44");
     expect(ordersApi).toHaveTextContent("Orders API");
     expect(ordersApi).toHaveTextContent("Service");
     expect(ordersApi).toHaveTextContent("orders");
@@ -111,6 +112,9 @@ describe("landscape page", () => {
     const webShop = await within(graph).findByLabelText("Web shop, application Service, owner Shop team");
     await waitFor(() => expect(webShop).not.toHaveTextContent("Web shop"));
     expect(webShop.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    // A compact card with the icon centred, not the labelled card's fixed width.
+    expect(webShop.firstElementChild).not.toHaveClass("w-44");
+    expect(webShop.firstElementChild).toHaveClass("justify-center");
     expect(within(graph).queryByText("https:443")).not.toBeInTheDocument();
   });
 
