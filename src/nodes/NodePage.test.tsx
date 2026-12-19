@@ -426,6 +426,25 @@ describe("node page Edit and Delete", () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
+  it.each(["/nodes/prod/orders-api", "/nodes/prod/orders-api/edit"])(
+    "anchors the confirmation to the page header on %s, so it can't overflow when the header wraps",
+    async (path) => {
+      const user = userEvent.setup();
+      stubWrite({
+        get: () => ({ body: { ...ordersApi, name: "A very long node name that wraps the page header" } }),
+      });
+      renderAt(path);
+
+      await user.click(await screen.findByRole("button", { name: "Delete" }));
+      const dialog = await screen.findByRole("alertdialog", { name: /This also removes 3 edges/ });
+      expect(dialog).toHaveClass("absolute", "right-0", "top-full", "w-80", "max-w-full");
+      // The nearest positioned ancestor (Tailwind's relative/absolute/fixed) is the header with the heading.
+      let anchor = dialog.parentElement;
+      while (anchor && !/\b(relative|absolute|fixed|sticky)\b/.test(anchor.className)) anchor = anchor.parentElement;
+      expect(anchor).toContainElement(screen.getByRole("heading", { level: 2 }));
+    },
+  );
+
   it("shows Counting edges… with Delete disabled while the edges load", async () => {
     const user = userEvent.setup();
     stubWrite({ edges: () => new Promise<Reply>(() => {}) as never });
