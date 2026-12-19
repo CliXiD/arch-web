@@ -9,6 +9,7 @@ export type Edge = components["schemas"]["Edge"];
 /** One change_log entry of a node or one of its edges. [SPEC-editing-history-07] */
 export type Change = components["schemas"]["Change"];
 export type NodeCreate = components["schemas"]["NodeCreate"];
+export type NodePatch = components["schemas"]["NodePatch"];
 
 /** The ApiError of a failed response: its status and problem type, never the body. */
 function apiError(response: Response, error: unknown): ApiError {
@@ -30,6 +31,14 @@ function problemError(response: Response, error: unknown): ApiError {
     Array.isArray(problem?.errors) ? problem.errors.map(({ location, message }) => ({ location, message })) : [],
     typeof problem?.detail === "string" ? problem.detail : undefined,
   );
+}
+
+/** The If-Match of a node's version: quoted, as arch-api writes the ETag. [SPEC-editing-history-05] */
+const ifMatch = (version: number) => `"${version}"`;
+
+/** True for a write's 412: someone else changed the node since its version was loaded. [SPEC-editing-history-05] */
+export function isStale(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 412;
 }
 
 /** GET /api/v1/nodes/{environment}/{id}: one node with its attributes. [SPEC-app-focus-view-01] */
@@ -123,6 +132,55 @@ export function useCreateNode() {
     onSuccess: (node) => {
       queryClient.setQueryData(["nodes", "detail", node.environment, node.id], node);
       void queryClient.invalidateQueries({ queryKey: ["graph", node.environment] });
+    },
+  });
+}
+
+/**
+ * PATCH /api/v1/nodes/{environment}/{id} with If-Match of the version the edit started from. On
+ * success it fills the node's detail cache and refreshes its environment's graph and its history.
+ * [SPEC-editing-history-02], [SPEC-editing-history-05]
+ */
+export function useUpdateNode() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ env, id, version, body }: { env: string; id: string; version: number; body: NodePatch }) => {
+      const { data, error, response } = await api.PATCH("/api/v1/nodes/{environment}/{id}", {
+        params: { path: { environment: env, id }, header: { "If-Match": ifMatch(version) } },
+        body,
+      });
+      if (!data) throw problemError(response, error);
+      return data;
+    },
+    onSuccess: (node, { env, id }) => {
+      queryClient.setQueryData(["nodes", "detail", env, id], node);
+      void queryClient.invalidateQueries({ queryKey: ["graph", env] });
+      void queryClient.invalidateQueries({ queryKey: ["history", env, id] });
+    },
+  });
+}
+
+/**
+ * DELETE /api/v1/nodes/{environment}/{id} with If-Match of the version shown. On success it drops
+ * the node's detail and refreshes its environment's graph and edges and its history.
+ * [SPEC-editing-history-04], [SPEC-editing-history-05]
+ */
+export function useDeleteNode() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ env, id, version }: { env: string; id: string; version: number }) => {
+      const { error, response } = await api.DELETE("/api/v1/nodes/{environment}/{id}", {
+        params: { path: { environment: env, id }, header: { "If-Match": ifMatch(version) } },
+      });
+      if (!response.ok) throw problemError(response, error);
+    },
+    onSuccess: (_, { env, id }) => {
+      queryClient.removeQueries({ queryKey: ["nodes", "detail", env, id], exact: true });
+      void queryClient.invalidateQueries({ queryKey: ["graph", env] });
+      void queryClient.invalidateQueries({ queryKey: ["edges", env] });
+      void queryClient.invalidateQueries({ queryKey: ["history", env, id] });
     },
   });
 }
