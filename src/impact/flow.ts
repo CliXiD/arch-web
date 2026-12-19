@@ -1,0 +1,105 @@
+import { type Edge, MarkerType, type Node } from "@xyflow/react";
+
+import type { Impact } from "../api/impact";
+
+/** Where a canvas node sits relative to the analysed node; "both" is on a cycle with it. */
+export type Side = "root" | "upstream" | "downstream" | "both";
+
+export type ImpactNodeData = {
+  name: string;
+  side: Side;
+  /** "distance 2", or both distances for a node on both sides; empty for the root. */
+  distance: string;
+};
+
+export type ImpactFlowNode = Node<ImpactNodeData, "impact">;
+
+export type Flow = { nodes: ImpactFlowNode[]; edges: Edge[] };
+
+const nodeClass = "rounded-md border-2 px-3 py-2 text-sm shadow-sm";
+
+/** Tailwind classes per side: the root highlighted, upstream and downstream in different colours. */
+export const sideClass: Record<Side, string> = {
+  root: "border-slate-900 bg-slate-900 text-white ring-2 ring-slate-900 ring-offset-2",
+  upstream: "border-amber-500 bg-amber-50 text-amber-950",
+  downstream: "border-sky-500 bg-sky-50 text-sky-950",
+  both: "border-violet-500 bg-violet-50 text-violet-950",
+};
+
+/** Node size the layout reserves: ImpactNode is w-44 inside px-3 and a 2px border. */
+export const nodeWidth = 208;
+export const nodeHeight = 64;
+const columnGap = 80;
+const rowGap = 24;
+
+/**
+ * Maps an impact to React Flow nodes and edges: only the root, the returned nodes and the returned
+ * edges ([SPEC-impact-analysis-02]). Nodes start in columns by distance (upstream left of the root,
+ * downstream right), so the canvas is readable before the ELK layout replaces the positions.
+ */
+export function toFlow(impact: Impact): Flow {
+  const up = new Map(impact.upstream.map((e) => [e.node.id, e]));
+  const down = new Map(impact.downstream.map((e) => [e.node.id, e]));
+  const rows = new Map<number, number>();
+  const place = (column: number) => {
+    const row = rows.get(column) ?? 0;
+    rows.set(column, row + 1);
+    return { x: column * (nodeWidth + columnGap), y: row * (nodeHeight + rowGap) };
+  };
+
+  const root = impact.root;
+  const nodes: ImpactFlowNode[] = [
+    {
+      id: root.id,
+      type: "impact",
+      position: place(0),
+      data: { name: root.name, side: "root", distance: "" },
+      selected: true,
+      className: `${nodeClass} ${sideClass.root}`,
+      ariaLabel: `${root.name}, selected node`,
+    },
+  ];
+  const seen = new Set([root.id]);
+  for (const entry of [...impact.upstream, ...impact.downstream]) {
+    const { id, name } = entry.node;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const u = up.get(id);
+    const d = down.get(id);
+    let data: ImpactNodeData;
+    let ariaLabel: string;
+    let column: number;
+    if (u && d) {
+      data = { name, side: "both", distance: `distance ${u.distance} up, ${d.distance} down` };
+      ariaLabel = `${name}, upstream, distance ${u.distance}, downstream, distance ${d.distance}`;
+      column = -u.distance;
+    } else if (u) {
+      data = { name, side: "upstream", distance: `distance ${u.distance}` };
+      ariaLabel = `${name}, upstream, distance ${u.distance}`;
+      column = -u.distance;
+    } else {
+      data = { name, side: "downstream", distance: `distance ${d!.distance}` };
+      ariaLabel = `${name}, downstream, distance ${d!.distance}`;
+      column = d!.distance;
+    }
+    nodes.push({
+      id,
+      type: "impact",
+      position: place(column),
+      data,
+      className: `${nodeClass} ${sideClass[data.side]}`,
+      ariaLabel,
+    });
+  }
+
+  const names = new Map(nodes.map((n) => [n.id, n.data.name]));
+  const edges: Edge[] = impact.edges.map((e) => ({
+    id: e.uid,
+    source: e.from,
+    target: e.to,
+    label: e.type,
+    ariaLabel: `${names.get(e.from)} ${e.type} ${names.get(e.to)}`,
+    markerEnd: { type: MarkerType.ArrowClosed },
+  }));
+  return { nodes, edges };
+}

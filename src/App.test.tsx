@@ -95,6 +95,14 @@ describe("shell", () => {
     expect(menu).toHaveFocus();
   });
 
+  it("shows the landscape placeholder inside the shell at /", async () => {
+    stubMe(200, editorMe);
+    renderAt("/", fakeAuthClient(testUser()));
+
+    expect(await screen.findByRole("banner")).toBeInTheDocument();
+    expect(screen.getByRole("main")).toHaveTextContent("The landscape is coming soon.");
+  });
+
   it("shows Teams: none when the user has no team", async () => {
     stubMe(200, { ...editorMe, name: "Viewer Local", roles: ["viewer"], teams: [] });
     renderAt("/", fakeAuthClient(testUser()));
