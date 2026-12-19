@@ -1,4 +1,4 @@
-import type { Change, Edge, Node } from "../api/nodes";
+import type { Change, Edge, Neighbourhood, NeighbourhoodNode, Node } from "../api/nodes";
 
 /** Orders API in prod: high, retired, with a non-string attribute; last changed 2026-12-16 10:00 UTC. */
 export const ordersApi: Node = {
@@ -49,6 +49,62 @@ export const incomingPage = {
 };
 
 export const emptyPage = { items: [], next_cursor: null };
+
+const near = (id: string, name: string, type: string, owner: string, distance = 1): NeighbourhoodNode => ({
+  id,
+  kind: type === "team" ? "team" : "application",
+  type,
+  name,
+  owner,
+  tags: [],
+  distance,
+  lifecycle: null,
+  criticality: null,
+});
+
+const depth1Nodes = [
+  near("audit-log", "Audit log", "service", "platform"),
+  near("orders-db", "Orders DB", "database", "orders"),
+  near("orders-team", "Orders team", "team", "orders"),
+  near("payments-api", "Payments API", "service", "payments"),
+  near("vpc-prod", "VPC prod", "vpc", "platform"),
+  near("web-shop", "Web shop", "service", "shop"),
+];
+
+const depth1Edges = [
+  edge("uid-n-audits", "audits", "orders-api", "audit-log"),
+  edge("uid-n-calls", "calls", "orders-api", "payments-api", { protocol: "https" }),
+  edge("uid-n-called", "calls", "web-shop", "orders-api"),
+  edge("uid-n-owned", "owned_by", "orders-api", "orders-team"),
+  edge("uid-n-routes", "routes_via", "orders-api", "vpc-prod"),
+  edge("uid-n-stores", "stores_data_in", "orders-api", "orders-db"),
+];
+
+/**
+ * orders-api's neighbourhood at depth 1: calls payments-api, stores data in orders-db, is called
+ * by web-shop, owned by orders-team, routes via vpc-prod (not shown) and audits audit-log (an
+ * admin-defined type); nothing runs it.
+ */
+export const neighbourhood1: Neighbourhood = { node: ordersApi, nodes: depth1Nodes, edges: depth1Edges, paths: [] };
+
+/** At depth 2: payments-db behind payments-api, mobile-app calling web-shop. */
+export const neighbourhood2: Neighbourhood = {
+  node: ordersApi,
+  nodes: [
+    ...depth1Nodes,
+    near("mobile-app", "Mobile app", "service", "shop", 2),
+    near("payments-db", "Payments DB", "database", "payments", 2),
+  ],
+  edges: [
+    ...depth1Edges,
+    edge("uid-n-mobile", "calls", "mobile-app", "web-shop"),
+    edge("uid-n-pay-db", "stores_data_in", "payments-api", "payments-db"),
+  ],
+  paths: [],
+};
+
+/** A neighbourhood with no other node. */
+export const lonelyNeighbourhood: Neighbourhood = { node: ordersApi, nodes: [], edges: [], paths: [] };
 
 const change = (
   id: number,
