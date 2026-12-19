@@ -1,4 +1,5 @@
 import type { Impact, ImpactEdge, ImpactEntry } from "../api/impact";
+import { CriticalityBadge, RetiredLabel, retiredClass } from "./criticality";
 
 /**
  * A path as node names joined by edge types, e.g. "Web shop → calls → Orders API". via lists the
@@ -47,10 +48,17 @@ function Section({
           </h4>
           <ul className="divide-y divide-slate-100 rounded-md border border-slate-200 bg-white">
             {teams.get(team)!.map((e) => (
-              <li key={e.node.id} className="flex flex-col gap-0.5 px-3 py-2 text-sm">
+              <li
+                key={e.node.id}
+                className={`flex flex-col gap-0.5 px-3 py-2 text-sm${e.node.lifecycle === "retired" ? ` ${retiredClass} border-l-4 border-l-slate-400 bg-slate-50` : ""}`}
+              >
                 <span>
                   <span className="font-medium">{e.node.name}</span>{" "}
                   <span className="text-slate-500">{e.node.id}</span>
+                </span>
+                <span className="flex gap-1">
+                  <CriticalityBadge criticality={e.node.criticality} />
+                  {e.node.lifecycle === "retired" && <RetiredLabel />}
                 </span>
                 <span className="text-slate-600">Distance {e.distance}</span>
                 <span className="text-slate-600">{pathText(e.via, edges, names)}</span>

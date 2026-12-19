@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { editorMe, fakeAuthClient, type Reply, requestedUrls, stubApi, testConfig, testUser } from "../test/fakeAuth";
 import { environments, ordersApiImpact, types } from "../test/impact";
+import { retiredClass } from "./criticality";
 
 // ELK runs in a web worker, which jsdom lacks: the canvas keeps the positions from toFlow.
 vi.mock("./layout", () => ({ layout: vi.fn(async ({ nodes }: { nodes: unknown[] }) => nodes) }));
@@ -72,9 +73,39 @@ describe("impact page", () => {
     expect(within(downstream).getByText("Orders API → stores_data_in → Orders DB")).toBeInTheDocument();
     expect(within(downstream).getByText("Orders API → runs_on → EKS prod")).toBeInTheDocument();
 
-    expect(await within(graph).findByLabelText("Orders API, selected node")).toBeInTheDocument();
-    expect(within(graph).getByLabelText("Web shop, upstream, distance 1")).toBeInTheDocument();
-    expect(within(graph).getByLabelText("Orders DB, downstream, distance 1")).toBeInTheDocument();
+    expect(await within(graph).findByLabelText("Orders API, selected node, criticality Not set")).toBeInTheDocument();
+    expect(within(graph).getByLabelText("Web shop, upstream, distance 1, criticality High, retired")).toBeInTheDocument();
+    expect(within(graph).getByLabelText("Orders DB, downstream, distance 1, criticality Critical")).toBeInTheDocument();
+  });
+
+  it("shows each node's criticality, and retired nodes marked with Retired and a dashed border, in the lists and the canvas", async () => {
+    stubImpact(() => ({ body: ordersApiImpact }));
+    renderAt("/impact/prod/orders-api");
+
+    const graph = await screen.findByRole("region", { name: "Impact graph" });
+    const upstream = screen.getByRole("region", { name: "Upstream (impacted)" });
+    const downstream = screen.getByRole("region", { name: "Downstream (dependencies)" });
+
+    // Web shop is retired and high: still listed, and still counted in its team heading.
+    const shop = within(upstream).getByRole("region", { name: "shop (1)" });
+    const webShop = within(shop).getByRole("listitem");
+    expect(webShop).toHaveTextContent("Criticality: High");
+    expect(within(webShop).getByText("High")).toBeVisible();
+    expect(within(webShop).getByText("Retired")).toBeInTheDocument();
+    expect(webShop).toHaveClass(retiredClass);
+
+    const platform = within(downstream).getByRole("region", { name: "platform (1)" });
+    const eks = within(platform).getByRole("listitem");
+    expect(eks).toHaveTextContent("Criticality: Not set");
+    expect(within(eks).queryByText("Retired")).not.toBeInTheDocument();
+    expect(eks).not.toHaveClass(retiredClass);
+    expect(within(downstream).getByRole("region", { name: "orders (1)" })).toHaveTextContent("Criticality: Critical");
+
+    const retired = await within(graph).findByLabelText(/, retired$/);
+    expect(retired).toHaveAttribute("aria-label", "Web shop, upstream, distance 1, criticality High, retired");
+    expect(retired).toHaveClass(retiredClass);
+    expect(within(retired).getByText("Retired")).toBeInTheDocument();
+    expect(within(retired).getByText("High")).toBeInTheDocument();
   });
 
   it("re-runs the analysis in the environment chosen, and says when the node isn't there", async () => {

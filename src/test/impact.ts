@@ -1,21 +1,37 @@
-import type { Impact } from "../api/impact";
+import type { Criticality, Impact, Lifecycle } from "../api/impact";
 
-const node = (id: string, name: string, owner: string, kind: Impact["root"]["kind"] = "application", type = "service") => ({
+const node = (
+  id: string,
+  name: string,
+  owner: string,
+  kind: Impact["root"]["kind"] = "application",
+  type = "service",
+  { lifecycle = null, criticality = null }: { lifecycle?: Lifecycle; criticality?: Criticality } = {},
+) => ({
   id,
   kind,
   type,
   name,
   owner,
   tags: [],
+  lifecycle,
+  criticality,
+});
+
+/** Web shop is retired and high; Orders DB critical; Orders API and EKS prod have no criticality. */
+const webShop = node("web-shop", "Web shop", "shop", "application", "service", { lifecycle: "retired", criticality: "high" });
+const ordersDb = node("orders-db", "Orders DB", "orders", "infrastructure", "database", {
+  lifecycle: "active",
+  criticality: "critical",
 });
 
 /** The impact of orders-api in prod on the graph of the API's chain test. */
 export const ordersApiImpact: Impact = {
   root: { environment: "prod", ...node("orders-api", "Orders API", "orders") },
-  upstream: [{ node: node("web-shop", "Web shop", "shop"), distance: 1, via: ["uid-calls"] }],
+  upstream: [{ node: webShop, distance: 1, via: ["uid-calls"] }],
   downstream: [
     { node: node("eks-prod", "EKS prod", "platform", "infrastructure", "k8s-cluster"), distance: 1, via: ["uid-runs-on"] },
-    { node: node("orders-db", "Orders DB", "orders", "infrastructure", "database"), distance: 1, via: ["uid-stores"] },
+    { node: ordersDb, distance: 1, via: ["uid-stores"] },
   ],
   edges: [
     { uid: "uid-calls", type: "calls", from: "web-shop", to: "orders-api" },
@@ -27,10 +43,10 @@ export const ordersApiImpact: Impact = {
 
 /** The impact of orders-db in prod: a chain of two upstream nodes, nothing downstream. */
 export const ordersDbImpact: Impact = {
-  root: { environment: "prod", ...node("orders-db", "Orders DB", "orders", "infrastructure", "database") },
+  root: { environment: "prod", ...ordersDb },
   upstream: [
     { node: node("orders-api", "Orders API", "orders"), distance: 1, via: ["uid-stores"] },
-    { node: node("web-shop", "Web shop", "shop"), distance: 2, via: ["uid-calls", "uid-stores"] },
+    { node: webShop, distance: 2, via: ["uid-calls", "uid-stores"] },
   ],
   downstream: [],
   edges: [
