@@ -60,6 +60,13 @@ coming soon.".
   result as lists, the accessible alternative to the canvas: "Upstream (impacted)" first, then
   "Downstream (dependencies)", each grouped by owner team as `<team> (<count>)`, with every node's
   name, id, distance and path (`Web shop → calls → Orders API`).
+  - Show impact (`specs/007_impact-analysis.md`, SPEC-impact-analysis-09): right-clicking a canvas
+    node opens a menu, instead of the browser's, with **Show impact**, which opens that node's
+    impact in the same environment (`/impact/<env>/<node id>`, a new history entry, so Back returns
+    to the previous node). It is disabled on the selected node, and the depth and edge-type filters
+    are kept. Arrow keys move through the menu, Enter chooses, and Escape, a click outside, a pan,
+    a zoom or a scroll close it. In the lists, each node's name is a link to the same view. A
+    left-click on a node does nothing.
   - Criticality and lifecycle (`specs/002_model.md`, SPEC-model-11): every node, in the canvas
     (the selected node included) and in the lists, shows a criticality badge, `Critical`, `High`,
     `Medium`, `Low` or `Not set` when the node has none, read by screen readers as
