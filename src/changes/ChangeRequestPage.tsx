@@ -13,6 +13,7 @@ import {
 import { ApiError, useMe } from "../api/me";
 import { buttonClass } from "../components/StatusMessage";
 import { CriticalityBadge, criticalityLabel } from "../impact/criticality";
+import { ApprovalsPanel } from "./ApprovalsPanel";
 import { ChangeRequestForm, secondaryButtonClass } from "./ChangeRequestForm";
 import { canChange, formatTime, statusLabel } from "./format";
 import { SnapshotList } from "./SnapshotList";
@@ -213,6 +214,8 @@ function ChangeRequestView({ state, onReload }: { state: ChangeRequestState; onR
         </div>
       )}
 
+      <ApprovalsPanel cr={cr} onReload={reload} />
+
       <section aria-labelledby="cr-targets" className="flex flex-col gap-1">
         <h3 id="cr-targets" className="text-base font-semibold">
           Targets
@@ -262,8 +265,8 @@ function ChangeRequestView({ state, onReload }: { state: ChangeRequestState; onR
 }
 
 /**
- * /changes/:id: a change request, its targets, its frozen impact and the actions the user may take
- * ([SPEC-change-management-04] to -06).
+ * /changes/:id: a change request, its approvals, its targets, its frozen impact and the actions the
+ * user may take ([SPEC-change-management-04] to -09).
  */
 export function ChangeRequestPage() {
   const { id = "" } = useParams();
