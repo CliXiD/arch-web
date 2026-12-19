@@ -1,4 +1,4 @@
-import { Outlet } from "react-router";
+import { Link, Outlet } from "react-router";
 
 import { ApiError, isAuthUnavailable, useMe } from "../api/me";
 import { useAuth } from "../auth/context";
@@ -29,7 +29,14 @@ export function Shell() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-3">
-        <h1 className="text-lg font-semibold">Architecture E2E</h1>
+        <div className="flex items-center gap-6">
+          <h1 className="text-lg font-semibold">Architecture E2E</h1>
+          <nav aria-label="Main">
+            <Link to="/changes" className="text-sm font-medium text-slate-700 underline-offset-4 hover:underline">
+              Change requests
+            </Link>
+          </nav>
+        </div>
         {me.isPending ? (
           <p role="status" className="text-sm text-slate-600">
             Loading…

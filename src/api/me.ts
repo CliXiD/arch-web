@@ -4,15 +4,18 @@ import { useApi } from "./client";
 import type { components } from "./schema";
 
 export type Me = components["schemas"]["Me"];
+/** One entry of a problem's `errors[]`: the field's location (`body.title`) and a fixed message. */
+export type FieldError = components["schemas"]["ErrorDetail"];
 
 /**
- * An API error carrying the HTTP status, e.g. 403 for a user without an arch role, and the RFC 9457
- * problem `type` when the body has one.
+ * An API error carrying the HTTP status, e.g. 403 for a user without an arch role, the RFC 9457
+ * problem `type` when the body has one, and its `errors[]` (empty when it has none).
  */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly problemType?: string,
+    readonly errors: FieldError[] = [],
   ) {
     super(`API request failed with status ${status}`);
     this.name = "ApiError";

@@ -12,7 +12,7 @@ export function StatusMessage({ children, role = "status" }: { children: ReactNo
 }
 
 export const buttonClass =
-  "rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900";
+  "rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-50";
 
 export function SessionRejected({ onSignInAgain, onSignOut }: { onSignInAgain: () => void; onSignOut: () => void }) {
   return (

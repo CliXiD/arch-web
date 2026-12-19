@@ -6,6 +6,9 @@ import { ApiProvider } from "./api/ApiProvider";
 import { AuthProvider } from "./auth/AuthProvider";
 import { RequireAuth } from "./auth/RequireAuth";
 import { type AuthClient, callbackPath } from "./auth/userManager";
+import { ChangeListPage } from "./changes/ChangeListPage";
+import { ChangeRequestPage } from "./changes/ChangeRequestPage";
+import { NewChangeRequestPage } from "./changes/NewChangeRequestPage";
 import { Shell } from "./components/Shell";
 import type { AppConfig } from "./config";
 import { ImpactPage } from "./impact/ImpactPage";
@@ -28,6 +31,9 @@ function createAppRouter() {
       children: [
         { index: true, element: <ComingSoon /> },
         { path: "impact/:env/:id", element: <ImpactPage /> },
+        { path: "changes", element: <ChangeListPage /> },
+        { path: "changes/new", element: <NewChangeRequestPage /> },
+        { path: "changes/:id", element: <ChangeRequestPage /> },
         { path: "*", element: <ComingSoon /> },
       ],
     },

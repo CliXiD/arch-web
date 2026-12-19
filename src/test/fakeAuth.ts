@@ -70,22 +70,23 @@ export const testConfig = {
   oidcClientId: "arch-web",
 };
 
-/** A stubbed API answer: status (default 200) and JSON body. */
-export type Reply = { status?: number; body: unknown };
+/** A stubbed API answer: status (default 200), JSON body and extra headers (e.g. ETag). */
+export type Reply = { status?: number; body: unknown; headers?: Record<string, string> };
 
 /**
  * Stubs fetch for the API: routes maps a path (`/api/v1/me`) to its reply, or to a function of the
  * request URL returning one (or a promise of one). Any other URL answers 404. Returns the mock.
  */
-export function stubApi(routes: Record<string, Reply | ((url: URL) => Reply | Promise<Reply>)>) {
+export function stubApi(routes: Record<string, Reply | ((url: URL, request: Request) => Reply | Promise<Reply>)>) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
+    const request = input instanceof Request ? input : new Request(String(input));
+    const url = new URL(request.url);
     const route = url.origin === testConfig.apiBaseUrl ? routes[url.pathname] : undefined;
     if (!route) return new Response("not found", { status: 404 });
-    const { status = 200, body } = typeof route === "function" ? await route(url) : route;
+    const { status = 200, body, headers } = typeof route === "function" ? await route(url, request) : route;
     return new Response(JSON.stringify(body), {
       status,
-      headers: { "Content-Type": status >= 400 ? "application/problem+json" : "application/json" },
+      headers: { "Content-Type": status >= 400 ? "application/problem+json" : "application/json", ...headers },
     });
   });
   vi.stubGlobal("fetch", fetchMock);

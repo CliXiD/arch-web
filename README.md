@@ -6,7 +6,8 @@ TanStack Query) that will show the landscape, app-focus and impact views, editor
 This first slice is the walking skeleton: runtime config, Keycloak sign-in (Authorization Code +
 PKCE, tokens in memory only, silent refresh), an app shell whose user menu comes from
 `GET /api/v1/me`, and RP-initiated sign-out. The impact slice adds the first view, the impact
-analysis at `/impact/:env/:id`.
+analysis at `/impact/:env/:id`. The change request slice adds `/changes`, `/changes/new` and
+`/changes/:id`.
 
 ## Prerequisites
 
@@ -47,8 +48,8 @@ A `503 /problems/auth-unavailable` (the API has not loaded Keycloak's signing ke
 
 ## Views
 
-Every view renders inside the shell (header and user menu); any other path shows "The landscape is
-coming soon.".
+Every view renders inside the shell (header with a "Change requests" link to `/changes`, and the
+user menu); any other path shows "The landscape is coming soon.".
 
 - **`/impact/:env/:id`**: what a change to node `id` in environment `env` affects, from
   `GET /api/v1/impact/{environment}/{id}` (`specs/007_impact-analysis.md`). A React Flow canvas
@@ -87,6 +88,44 @@ coming soon.".
     exist in <env>" with the controls still there on a `404` after changing the environment;
     "Nothing depends on <name> in <env>" when upstream is empty. An empty downstream shows only its
     heading.
+
+- **`/changes`, `/changes/new`, `/changes/:id`**: change requests (`specs/010_change-management.md`),
+  from `/api/v1/change-requests`.
+  - `/changes` lists them as a table, newest planned start first: CR (`CR-<n>`, linking to its
+    page), Title, Status, Environment, Planned start, Requester. Filters "Status", "Environment"
+    and "Team" (each "All" plus the values) are sent as `status`, `environment` and `team`.
+    "Load more" fetches the next page while the API returns a `next_cursor`. "New change request"
+    shows for editors and admins. States: "Loading change requests…"; "Couldn't load change
+    requests" with "Try again"; "No change requests yet".
+  - `/changes/new` and editing a draft use one form: Title, Description, Environment, Targets,
+    Planned start and Planned end (`datetime-local` in the browser's time zone, sent as UTC),
+    Implementation plan, Rollback plan and External reference (optional). Targets is a search of
+    the chosen environment's nodes (`GET /api/v1/nodes?environment=&q=&limit=20`), disabled until
+    an environment is chosen; changing the environment clears the targets, and each chosen target
+    shows with a "Remove" button. On a `422` every field named in `errors[]` (`body.<field>`, or
+    `body.targets[<i>]` prefixed with the target id) shows its message under the field, with
+    `aria-invalid` and `aria-describedby`, and an alert says "Fix the highlighted fields"; a
+    secret shows "looks like a secret". Saving a new CR opens its page. Without the editor or admin
+    role the page says "You need the editor role to create a change request".
+  - `/changes/:id` shows `CR-<n>: <title>`, status, environment, requester, planned start and end,
+    external reference, targets (each linking to `/impact/<env>/<id>`, marked "(deleted)" when the
+    node no longer exists), description and both plans. A submitted CR shows its frozen impact:
+    when it was taken, the upstream count per criticality (Critical, High, Medium, Low, Not set),
+    "Highest criticality impacted" with its badge, then "Upstream (impacted)" and "Downstream
+    (dependencies)" grouped by owner team as `<team> (<count>)` with each node's name, id,
+    distance, criticality badge and retired styling, as in the impact view. A draft says "The
+    impact is taken when the change request is submitted." When the model changed since, a status
+    banner says "The model has changed since this CR was submitted. Withdraw and resubmit to
+    refresh the impact."
+  - Actions show only to admins, and to editors who are the requester or in the current owner team
+    of a target: Edit (in place) and Submit on a draft, Withdraw on a submitted or rejected CR, and
+    "Cancel change request" on a draft, submitted or approved CR, which first asks in the page
+    "Cancel this change request? This can't be undone." ("Cancel change request" or "Keep it").
+    Writes send `If-Match` with the CR's `ETag`. A `412` says "Someone else changed this change
+    request." and a `409` "This action isn't possible in the change request's current status",
+    each with "Reload", which reads the CR again (and refills the form with it). States: "Loading
+    change request…"; "Couldn't load change requests" with "Try again"; "Change request not found"
+    with "Back to change requests" on a `404`.
 
 ## Configuration
 
@@ -127,7 +166,7 @@ pnpm run build
 
 ## Documents
 
-In the hub's `docs/`: specs `specs/001_identity-access.md`, `specs/007_impact-analysis.md` and
-`specs/009_operations.md`; ADRs
+In the hub's `docs/`: specs `specs/001_identity-access.md`, `specs/007_impact-analysis.md`,
+`specs/009_operations.md` and `specs/010_change-management.md`; ADRs
 `adr/0007` (frontend stack), `adr/0008` (Keycloak), `adr/0010` (CI), `adr/0011`
 (observability, `traceparent`) and `adr/0013` (runtime versions).

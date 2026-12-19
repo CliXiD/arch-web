@@ -74,6 +74,59 @@ export interface paths {
         patch: operations["update-node-type"];
         trace?: never;
     };
+    "/api/v1/change-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A page of change requests, newest planned start first */
+        get: operations["list-change-requests"];
+        put?: never;
+        /** Create a draft change request (editor of a team that owns a target, or admin) */
+        post: operations["create-change-request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/change-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One change request with its latest impact snapshot */
+        get: operations["get-change-request"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a draft change request: each field present replaces the stored value */
+        patch: operations["update-change-request"];
+        trace?: never;
+    };
+    "/api/v1/change-requests/{id}/transitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit, withdraw or cancel a change request */
+        post: operations["transition-change-request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/edges": {
         parameters: {
             query?: never;
@@ -342,6 +395,27 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CRSnapshot: {
+            /** @description Per owner team of a listed node, its node counts in upstream and downstream. */
+            by_team: {
+                [key: string]: components["schemas"]["ImpactCount"];
+            };
+            /** @description Upstream nodes per criticality. */
+            criticality_counts: components["schemas"]["CriticalityCounts"];
+            /** @description Nodes a target reaches, ordered by (distance, id); no target. */
+            downstream: components["schemas"]["SnapshotEntry"][];
+            /**
+             * @description Highest criticality among the upstream nodes; null when none has one.
+             * @enum {string|null}
+             */
+            highest_criticality: "critical" | "high" | "medium" | "low" | null;
+            /** @description A node or edge of the CR's environment changed after taken_at; computed on read. */
+            model_changed_since: boolean;
+            /** Format: date-time */
+            taken_at: string;
+            /** @description Nodes that reach a target, ordered by (distance, id); no target. */
+            upstream: components["schemas"]["SnapshotEntry"][];
+        };
         Change: {
             /** @enum {string} */
             action: "create" | "update" | "delete";
@@ -369,6 +443,170 @@ export interface components {
             id: number;
             /** @enum {string} */
             source: "ui" | "api" | "yaml" | "discovery" | "import";
+        };
+        ChangeRequest: {
+            /** @enum {string} */
+            change_type: "normal";
+            /** Format: date-time */
+            created_at: string;
+            description: string;
+            /** @description CR-<id>, e.g. CR-12. */
+            display_id: string;
+            environment: string;
+            /** @description Free-text reference to an external ticket; null when unset. */
+            external_ref: string | null;
+            /** @description Link to the external ticket; always null with the internal provider. */
+            external_url: string | null;
+            /** Format: int64 */
+            id: number;
+            implementation_plan: string;
+            /** Format: date-time */
+            planned_end: string;
+            /** Format: date-time */
+            planned_start: string;
+            /**
+             * @description The change provider; only internal in this version.
+             * @enum {string}
+             */
+            provider: "internal";
+            /** @description Token subject of the requester; for a service account, its client id. */
+            requester: string;
+            /** @description Username of the requester; for a service account, its client id. */
+            requester_name: string;
+            rollback_plan: string;
+            /** @enum {string} */
+            status: "draft" | "submitted" | "approved" | "rejected" | "implemented" | "failed" | "closed" | "cancelled";
+            /**
+             * Format: date-time
+             * @description Time of the latest submit; null while draft.
+             */
+            submitted_at: string | null;
+            /** @description Target node ids in the environment, sorted. A target may since have been deleted. */
+            targets: string[];
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+            /**
+             * Format: int64
+             * @description The ETag.
+             */
+            version: number;
+        };
+        ChangeRequestCreate: {
+            /** @description Checked for secrets. */
+            description: string;
+            environment: string;
+            /** @description Free-text reference to an external ticket. Checked for secrets. */
+            external_ref?: string | null;
+            /** @description Checked for secrets. */
+            implementation_plan: string;
+            /**
+             * Format: date-time
+             * @description Later than planned_start.
+             */
+            planned_end: string;
+            /** Format: date-time */
+            planned_start: string;
+            /** @description Checked for secrets. */
+            rollback_plan: string;
+            /** @description Node ids in the environment, each once. */
+            targets: string[];
+            title: string;
+        };
+        ChangeRequestDetail: {
+            /** @enum {string} */
+            change_type: "normal";
+            /** Format: date-time */
+            created_at: string;
+            description: string;
+            /** @description CR-<id>, e.g. CR-12. */
+            display_id: string;
+            environment: string;
+            /** @description Free-text reference to an external ticket; null when unset. */
+            external_ref: string | null;
+            /** @description Link to the external ticket; always null with the internal provider. */
+            external_url: string | null;
+            /** Format: int64 */
+            id: number;
+            implementation_plan: string;
+            /** Format: date-time */
+            planned_end: string;
+            /** Format: date-time */
+            planned_start: string;
+            /**
+             * @description The change provider; only internal in this version.
+             * @enum {string}
+             */
+            provider: "internal";
+            /** @description Token subject of the requester; for a service account, its client id. */
+            requester: string;
+            /** @description Username of the requester; for a service account, its client id. */
+            requester_name: string;
+            rollback_plan: string;
+            /** @description The latest impact snapshot; null while draft. */
+            snapshot: components["schemas"]["CRSnapshot"] | null;
+            /** @enum {string} */
+            status: "draft" | "submitted" | "approved" | "rejected" | "implemented" | "failed" | "closed" | "cancelled";
+            /**
+             * Format: date-time
+             * @description Time of the latest submit; null while draft.
+             */
+            submitted_at: string | null;
+            /** @description Target node ids in the environment, sorted. A target may since have been deleted. */
+            targets: string[];
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+            /**
+             * Format: int64
+             * @description The ETag.
+             */
+            version: number;
+        };
+        ChangeRequestPage: {
+            items: components["schemas"]["ChangeRequest"][];
+            /** @description Cursor of the next page; null on the last page. */
+            next_cursor: string | null;
+        };
+        ChangeRequestPatch: {
+            /** @description Checked for secrets. */
+            description?: string;
+            environment?: string;
+            /** @description null clears it. Checked for secrets. */
+            external_ref?: string | null;
+            /** @description Checked for secrets. */
+            implementation_plan?: string;
+            /**
+             * Format: date-time
+             * @description Later than planned_start.
+             */
+            planned_end?: string;
+            /** Format: date-time */
+            planned_start?: string;
+            /** @description Checked for secrets. */
+            rollback_plan?: string;
+            /** @description Replaces the targets whole. */
+            targets?: string[];
+            title?: string;
+        };
+        ChangeRequestTransition: {
+            /**
+             * @description submitted from draft (submit), draft from submitted or rejected (withdraw), cancelled from draft, submitted or approved (cancel).
+             * @enum {string}
+             */
+            to: "submitted" | "draft" | "cancelled";
+        };
+        CriticalityCounts: {
+            /** Format: int64 */
+            critical: number;
+            /** Format: int64 */
+            high: number;
+            /** Format: int64 */
+            low: number;
+            /** Format: int64 */
+            medium: number;
+            /** Format: int64 */
+            not_set: number;
         };
         Edge: {
             attributes: {
@@ -768,6 +1006,14 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "unavailable";
+        };
+        SnapshotEntry: {
+            /**
+             * Format: int64
+             * @description Shortest distance from any target.
+             */
+            distance: number;
+            node: components["schemas"]["ImpactNode"];
         };
         Status: {
             /**
@@ -1332,6 +1578,496 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-change-requests": {
+        parameters: {
+            query?: {
+                /** @description Only CRs in this status. */
+                status?: "draft" | "submitted" | "approved" | "rejected" | "implemented" | "failed" | "closed" | "cancelled";
+                /** @description Only CRs of this environment; unknown gives 422. */
+                environment?: string;
+                /** @description Only CRs with a target that exists and is owned by this team. */
+                team?: string;
+                /** @description Page size. */
+                limit?: number;
+                /** @description Opaque cursor from a previous page's next_cursor. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequestPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "create-change-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRequestCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequestDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-change-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequestDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "update-change-request": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The current version, quoted, as in the ETag. Required: 428 without it, 412 when it is not the current version. */
+                "If-Match"?: string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRequestPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequestDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "transition-change-request": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The current version, quoted, as in the ETag. Required: 428 without it, 412 when it is not the current version. */
+                "If-Match"?: string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRequestTransition"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequestDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };
