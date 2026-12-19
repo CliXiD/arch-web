@@ -1,8 +1,9 @@
+import { MarkerType } from "@xyflow/react";
 import { describe, expect, it } from "vitest";
 
 import { ordersApiImpact, ordersDbImpact } from "../test/impact";
 import { retiredClass } from "./criticality";
-import { retiredSideClass, sideClass, toFlow } from "./flow";
+import { edgeColor, retiredSideClass, sideClass, toFlow } from "./flow";
 
 describe("toFlow", () => {
   it("marks the root selected and each side with its own class and distance", () => {
@@ -73,6 +74,16 @@ describe("toFlow", () => {
       ["uid-stores", "orders-api", "orders-db", "stores_data_in"],
     ]);
     expect(edges[0]!.ariaLabel).toBe("Web shop calls Orders API");
+  });
+
+  it("draws every edge 2px wide in the edge colour, with an arrowhead in the same colour", () => {
+    const { edges } = toFlow(ordersApiImpact);
+    expect(edgeColor).toBe("#64748b");
+    expect(edges).toHaveLength(3);
+    for (const edge of edges) {
+      expect(edge.style).toEqual({ stroke: edgeColor, strokeWidth: 2 });
+      expect(edge.markerEnd).toEqual({ type: MarkerType.ArrowClosed, color: edgeColor });
+    }
   });
 
   it("draws a node on a cycle with the root once, on both sides", () => {

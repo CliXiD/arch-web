@@ -42,6 +42,9 @@ export const retiredSideClass: Record<Side, string> = {
   both: "border-violet-500 bg-white text-violet-950",
 };
 
+/** Impact edge colour, Tailwind slate-500: about 4.6:1 against the canvas's stone-50 surface. */
+export const edgeColor = "#64748b";
+
 /** Node size the layout reserves: ImpactNode is w-44 inside px-3 and a 2px border, three rows high. */
 export const nodeWidth = 208;
 export const nodeHeight = 88;
@@ -132,7 +135,8 @@ export function toFlow(impact: Impact): Flow {
     target: e.to,
     label: e.type,
     ariaLabel: `${names.get(e.from)} ${e.type} ${names.get(e.to)}`,
-    markerEnd: { type: MarkerType.ArrowClosed },
+    style: { stroke: edgeColor, strokeWidth: 2 },
+    markerEnd: { type: MarkerType.ArrowClosed, color: edgeColor },
   }));
   return { nodes, edges };
 }

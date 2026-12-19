@@ -44,8 +44,10 @@ export function ImpactCanvas({ impact }: { impact: Impact }) {
 
   const ready = laidOut?.flow === flow;
   return (
-    <section aria-label="Impact graph" className="h-[32rem] rounded-md border border-slate-200 bg-white">
+    <section aria-label="Impact graph" className="h-[32rem] rounded-md border border-slate-200 bg-stone-50">
       <ReactFlow
+        // Always light: the app has no dark theme, and a dark pane would cover the off-white surface.
+        forceColorMode="light"
         // A new key once laid out fits the view to the final positions.
         key={ready ? "laid-out" : "columns"}
         nodes={ready ? laidOut.nodes : flow.nodes}
