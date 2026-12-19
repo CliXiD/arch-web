@@ -63,7 +63,7 @@ to `/`.
   holds Landscape (current on `/` and `/landscape`) and Change requests (current on `/changes` and
   below), both for every user, then Approvals (current on `/approvals`) for editors, admins
   included, and `cab` members.
-- **`/` and `/landscape?env=<env>`**: one environment's whole graph from
+- **`/` and `/landscape?env=&view=&kind=&type=&owner=&tag=&q=`**: one environment's whole graph from
   `GET /api/v1/graph?environment=` (`specs/005_landscape-view.md`, SPEC-landscape-view-01 and -02)
   on a React Flow canvas (region "Landscape graph", laid out left to right by ELK.js in a web worker,
   the same ELK instance as the impact view). Each node shows its kind's icon, name, type and owner
@@ -78,7 +78,7 @@ to `/`.
     panel, closes it and gives focus back to the node (or the canvas, when the node is no longer
     rendered). Clicking another node shows that one instead. Double-clicking a node opens
     `/nodes/<env>/<id>`. Until the focus view exists, that path shows "Page not found". The panel
-    closes when the environment or the view changes. Tab reaches only the nodes rendered on screen;
+    closes when the environment or the view changes, or a filter hides its node. Tab reaches only the nodes rendered on screen;
     the list is the complete keyboard alternative. Double-click doesn't zoom the canvas.
   - Graph / List (SPEC-landscape-view-08): the "View" toggle next to the Environment selector sets
     `?view=list` (Graph removes it; both keep `env`, each a new history entry; any other value means
@@ -86,6 +86,21 @@ to `/`.
     Type, Owner, Tags; the name opens the same panel, and focus returns to it) and Edges (Type,
     From, To, Attributes, where a `calls` edge shows `<protocol>:<port>`). The states below are the
     same in both views.
+  - Search and filters (SPEC-landscape-view-03 and -04), above the canvas or list, over the graph
+    already loaded: the "Search nodes" box (a combobox; `/` anywhere on the page focuses it, unless
+    typing in a field or holding Ctrl, Meta or Alt) lists up to 10 nodes left by the filters whose id
+    or name contains the text, case-insensitively, in the API's order, with their name and id, or
+    "No nodes match <query>". Arrow keys and Enter or a click choose one, Escape closes the list.
+    The chosen node is centred and ringed on the canvas (announced with `, search result`, zoomed in
+    far enough to show its name), or its row in the Nodes table is marked and scrolled into view; the
+    details panel doesn't open. Four filters, Kind, Type, Owner team and Tag, list the values present
+    in the environment as checkboxes ("None" when there are none); values are OR'ed within a filter
+    and AND'ed across filters, and an edge is hidden when either end is. "Clear filters" (disabled
+    with none set) removes them all; when nothing matches, the canvas or list says
+    "No nodes match these filters". In the URL, `kind`, `type`, `owner` and `tag` repeat once per
+    value (`?kind=application&kind=network`, each toggle a new history entry) and `q` is the search
+    text (typing replaces the history entry). Changing the environment or the view keeps them, so a
+    filtered view survives a reload and can be shared.
   - Environment: the `env` parameter, or the first environment when it is missing (the URL is left
     as it is). Choosing another sets `?env=` as a new history entry.
   - Scale (NFR-005): beyond 500 nodes, names, types, owners and edge labels show only from zoom 0.6;
