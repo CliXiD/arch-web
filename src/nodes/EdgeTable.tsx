@@ -4,6 +4,8 @@ import type { Edge } from "../api/nodes";
 import { Attributes } from "./Attributes";
 import { nodePath } from "./paths";
 
+const cellClass = "px-3 py-2 text-left";
+
 const linkClass =
   "rounded-sm font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900";
 
@@ -32,39 +34,41 @@ export function EdgeTable({
       {edges.length === 0 ? (
         <p className="text-sm text-slate-600">{outgoing ? "No outgoing edges" : "No incoming edges"}</p>
       ) : (
-        <table aria-labelledby={headingId} className="w-full border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-slate-200">
-              <th scope="col" className="py-2 pr-4 font-medium">
-                Type
-              </th>
-              <th scope="col" className="py-2 pr-4 font-medium">
-                {outgoing ? "To" : "From"}
-              </th>
-              <th scope="col" className="py-2 font-medium">
-                Attributes
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {edges.map((e) => {
-              const other = outgoing ? e.to : e.from;
-              return (
-                <tr key={e.uid} className="border-b border-slate-100 align-top">
-                  <td className="py-2 pr-4">{e.type}</td>
-                  <td className="py-2 pr-4">
-                    <Link to={nodePath(env, other)} className={linkClass}>
-                      {other}
-                    </Link>
-                  </td>
-                  <td className="py-2">
-                    <Attributes attributes={e.attributes} empty="None" />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="overflow-x-auto rounded-md border border-slate-200 bg-white">
+          <table aria-labelledby={headingId} className="w-full border-collapse text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50">
+              <tr>
+                <th scope="col" className={`${cellClass} font-medium`}>
+                  Type
+                </th>
+                <th scope="col" className={`${cellClass} font-medium`}>
+                  {outgoing ? "To" : "From"}
+                </th>
+                <th scope="col" className={`${cellClass} font-medium`}>
+                  Attributes
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {edges.map((e) => {
+                const other = outgoing ? e.to : e.from;
+                return (
+                  <tr key={e.uid} className="border-b border-slate-100 align-top last:border-b-0">
+                    <td className={cellClass}>{e.type}</td>
+                    <td className={`${cellClass} break-all`}>
+                      <Link to={nodePath(env, other)} className={linkClass}>
+                        {other}
+                      </Link>
+                    </td>
+                    <td className={cellClass}>
+                      <Attributes attributes={e.attributes} empty="None" />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
