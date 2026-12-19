@@ -9,7 +9,8 @@ PKCE, tokens in memory only, silent refresh), an app shell whose user menu comes
 `GET /api/v1/me`, and RP-initiated sign-out. The impact slice adds the impact analysis at
 `/impact/:env/:id`. The change request slice adds `/changes`, `/changes/new` and `/changes/:id`.
 The landscape slice adds the header's Main navigation and the landscape at `/`. The node page
-slice adds `/nodes/:env/:id`, a node's details with its edges as a list.
+slice adds `/nodes/:env/:id`, a node's details with its edges as a list. The approvals
+slice adds the approvals panel and decision forms on `/changes/:id`, and `/approvals`.
 
 ## Prerequisites
 
@@ -60,7 +61,8 @@ to `/`.
   loads or fails, only entries without roles show). This hides links and nothing more: it is not
   access control. The current entry has `aria-current="page"` and is bold and underlined. Today it
   holds Landscape (current on `/` and `/landscape`) and Change requests (current on `/changes` and
-  below), both for every user.
+  below), both for every user, then Approvals (current on `/approvals`) for editors, admins
+  included, and `cab` members.
 - **`/` and `/landscape?env=<env>`**: one environment's whole graph from
   `GET /api/v1/graph?environment=` (`specs/005_landscape-view.md`, SPEC-landscape-view-01 and -02)
   on a React Flow canvas (region "Landscape graph", laid out left to right by ELK.js in a web worker,
@@ -203,6 +205,32 @@ to `/`.
     each with "Reload", which reads the CR again (and refills the form with it). States: "Loading
     change request…"; "Couldn't load change requests" with "Try again"; "Change request not found"
     with "Back to change requests" on a `404`.
+  - Approvals panel (`SPEC-change-management-07` to `-10`): a CR that has `required_approvals`
+    shows a section "Approvals" with one row per approver, the CAB first: "CAB" or the team id,
+    `Pending`, `Approved`, `Approved with conditions` or `Rejected` (a team's reject on a submitted
+    CR is an objection the CAB sees), then for a decided one "by <name>", when, its conditions as
+    a list or its reason. With no team row it says "No other team is impacted; only CAB approval
+    is needed". On an approved CR it names the teams the CAB overrode ("Approved by the CAB while
+    these teams were pending: …" and "… objected: …") and lists every condition under
+    "Conditions" with "set by <name>" and "(CAB)" or "(team <team>)".
+  - Decision form: on a submitted CR, a row the user may decide for (as the API checks it: a user,
+    not a service account, who is not the requester; the CAB row with the `cab` role, a team's row
+    as an editor of that team, also after it decided) shows "Approve", "Approve with conditions"
+    and "Reject"; everyone else sees no buttons. Each opens an inline form: "Conditions" (one per
+    non-blank line) for approve with conditions, and "Reason", required for a reject and for a CAB
+    approval while a team is pending or objected (the form names those teams), optional
+    otherwise. "Record decision" sends `POST /api/v1/change-requests/{id}/decisions`; "Cancel"
+    closes it. Missing conditions or reason show "Add at least one condition" / "Give a reason"
+    under the field before anything is sent, and the API's `422` (`body.conditions[...]`,
+    `body.reason`, `body.team`, "looks like a secret" for a secret) the same way, with
+    `aria-invalid`, `aria-describedby` and the alert "Fix the highlighted fields". A `403` says
+    "You can't decide for this approver"; a `409` "The CAB has already decided, or this change
+    request is no longer submitted" with "Reload".
+
+- **`/approvals`**: "My approvals", the submitted CRs waiting for the user's decision
+  (`GET /api/v1/change-requests?awaiting=me`), in the same table as `/changes` with "Load more".
+  States: "Loading approvals…"; "Couldn't load approvals" with "Try again"; "Nothing waiting for
+  your decision".
 
 ## Configuration
 
