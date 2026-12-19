@@ -1,12 +1,15 @@
 import "@xyflow/react/dist/style.css";
 
-import { Background, Controls, Handle, type NodeProps, Position, ReactFlow } from "@xyflow/react";
-import { useEffect, useMemo, useState } from "react";
+import { Background, Controls, Handle, type NodeMouseHandler, type NodeProps, Position, ReactFlow } from "@xyflow/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 
 import type { Impact } from "../api/impact";
+import { ContextMenu } from "../components/ContextMenu";
 import { CriticalityBadge, RetiredLabel } from "./criticality";
 import { type Flow, type ImpactFlowNode, toFlow } from "./flow";
 import { layout } from "./layout";
+import { impactPath } from "./paths";
 
 function ImpactNode({ data }: NodeProps<ImpactFlowNode>) {
   return (
@@ -25,10 +28,21 @@ function ImpactNode({ data }: NodeProps<ImpactFlowNode>) {
 
 const nodeTypes = { impact: ImpactNode };
 
-/** The impact as a read-only graph: the root highlighted, upstream left, downstream right. */
-export function ImpactCanvas({ impact }: { impact: Impact }) {
+type Menu = { x: number; y: number; node: ImpactFlowNode };
+
+const ignoreClick = () => {};
+
+/**
+ * The impact as a read-only graph: the root highlighted, upstream left, downstream right.
+ * Right-clicking a node opens a menu whose Show impact opens that node's impact in env.
+ */
+export function ImpactCanvas({ impact, env }: { impact: Impact; env: string }) {
+  const navigate = useNavigate();
   const flow = useMemo(() => toFlow(impact), [impact]);
   const [laidOut, setLaidOut] = useState<{ flow: Flow; nodes: ImpactFlowNode[] } | null>(null);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  // The right-clicked node's element, focused again when the menu closes without navigating.
+  const restoreFocus = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -41,6 +55,28 @@ export function ImpactCanvas({ impact }: { impact: Impact }) {
       live = false;
     };
   }, [flow]);
+
+  const closeMenu = useCallback(() => setMenu(null), []);
+
+  useEffect(() => {
+    if (menu) return;
+    const node = restoreFocus.current;
+    restoreFocus.current = null;
+    if (node?.isConnected) node.focus();
+  }, [menu]);
+
+  useEffect(() => {
+    if (!menu) return;
+    window.addEventListener("scroll", closeMenu);
+    return () => window.removeEventListener("scroll", closeMenu);
+  }, [menu, closeMenu]);
+
+  const onNodeContextMenu: NodeMouseHandler<ImpactFlowNode> = (event, node) => {
+    event.preventDefault();
+    restoreFocus.current =
+      (event.target as Element).closest<HTMLElement>(".react-flow__node") ?? (event.currentTarget as HTMLElement);
+    setMenu({ x: event.clientX, y: event.clientY, node });
+  };
 
   const ready = laidOut?.flow === flow;
   return (
@@ -57,10 +93,33 @@ export function ImpactCanvas({ impact }: { impact: Impact }) {
         nodesConnectable={false}
         elementsSelectable={false}
         fitView
+        // React Flow gives nodes pointer events only with a click or mouse handler (a context menu
+        // one doesn't count), so a left-click does nothing here and the right-click reaches the node.
+        onNodeClick={ignoreClick}
+        onNodeContextMenu={onNodeContextMenu}
+        onMoveStart={closeMenu}
       >
         <Background />
         <Controls showInteractive={false} />
       </ReactFlow>
+      {menu && (
+        <ContextMenu
+          position={{ x: menu.x, y: menu.y }}
+          onClose={closeMenu}
+          items={[
+            {
+              label: "Show impact",
+              accessibleName: `Show impact of ${menu.node.data.name}`,
+              disabled: menu.node.data.side === "root",
+              onSelect: () => {
+                // The page shows another node: its element is gone or no longer the one chosen.
+                restoreFocus.current = null;
+                void navigate(impactPath(env, menu.node.id));
+              },
+            },
+          ]}
+        />
+      )}
     </section>
   );
 }
