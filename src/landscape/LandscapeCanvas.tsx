@@ -17,6 +17,7 @@ import {
   LABEL_ZOOM,
   type LandscapeFlow,
   type LandscapeFlowNode,
+  landscapeLayout,
   nodeHeight,
   nodeWidth,
   showLabels,
@@ -24,13 +25,6 @@ import {
 import { LabelsContext, LandscapeNode } from "./LandscapeNode";
 
 const nodeTypes = { landscape: LandscapeNode };
-
-const layeredRight = {
-  "elk.algorithm": "layered",
-  "elk.direction": "RIGHT",
-  "elk.spacing.nodeNode": "24",
-  "elk.layered.spacing.nodeNodeBetweenLayers": "80",
-};
 
 const fitAllNodes = { includeHiddenNodes: true };
 
@@ -134,7 +128,7 @@ export function LandscapeCanvas({
   useEffect(() => {
     let live = true;
     // On a layout failure the grid from toLandscapeFlow stays.
-    layoutGraph(flow.nodes, flow.edges, { width: nodeWidth, height: nodeHeight }, layeredRight).then(
+    layoutGraph(flow.nodes, flow.edges, { width: nodeWidth, height: nodeHeight }, landscapeLayout).then(
       (nodes) => live && setLaidOut({ flow, nodes }),
       () => {},
     );

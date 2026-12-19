@@ -9,9 +9,12 @@ import { editorMe, fakeAuthClient, type Reply, requestedUrls, stubApi, testConfi
 import { environments } from "../test/impact";
 import { devGraph, landscapeTypes, layeredGraph, teams } from "../test/landscape";
 import { ordersApi } from "../test/nodes";
+import { toPng } from "./export/png";
 
 // ELK runs in a web worker, which jsdom lacks: the canvas keeps the grid from toLandscapeFlow.
 vi.mock("../graph/layout", () => ({ layoutGraph: vi.fn(async (nodes: unknown[]) => nodes) }));
+// jsdom can't draw an image on a canvas: the PNG export's rasteriser is replaced per test.
+vi.mock("./export/png", async (importOriginal) => ({ ...(await importOriginal()), toPng: vi.fn() }));
 
 beforeEach(() => {
   // React Flow measures its pane and nodes, and draws an edge only between measured nodes: a
@@ -1161,5 +1164,154 @@ describe("landscape layers", () => {
 
     expect(await screen.findByText("No nodes match these filters")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Show all layers" })).not.toBeInTheDocument();
+  });
+});
+
+const exportButton = () => screen.getByRole("button", { name: "Export" });
+
+/** Stubs object URLs and anchor clicks: the Blobs created and the file names downloaded. */
+function captureDownloads() {
+  const createObjectURL = vi.fn<(blob: Blob) => string>(() => "blob:export");
+  const revokeObjectURL = vi.fn();
+  // jsdom has no object URLs.
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static createObjectURL = createObjectURL;
+      static revokeObjectURL = revokeObjectURL;
+    },
+  );
+  const names: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    names.push(this.download);
+  });
+  return { blobs: () => createObjectURL.mock.calls.map(([blob]) => blob), names, revokeObjectURL };
+}
+
+async function exportAs(item: string) {
+  await userEvent.click(exportButton());
+  await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: item }));
+}
+
+describe("landscape export", () => {
+  it("offers SVG, PNG, Mermaid and draw.io from an Export button after the Layer toggle", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev");
+    await screen.findByRole("region", { name: "Landscape graph" });
+
+    const button = exportButton();
+    expect(button).toHaveAttribute("aria-haspopup", "menu");
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    const layer = screen.getByRole("group", { name: "Layer" });
+    const environment = screen.getByRole("combobox", { name: "Environment" });
+    expect(layer.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(button.compareDocumentPosition(environment) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await userEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["SVG", "PNG", "Mermaid", "draw.io"]);
+    expect(within(menu).getByRole("menuitem", { name: "SVG" })).toHaveFocus();
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(button).toHaveFocus();
+  });
+
+  it("offers no Export while loading, for an empty environment, or when no nodes match", async () => {
+    stubLandscape(() => new Promise<Reply>(() => {}));
+    const loading = renderAt("/landscape?env=dev");
+    await screen.findByText("Loading the landscape…");
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+    loading.unmount();
+
+    stubLandscape(() => ({ body: { environment: "dev", nodes: [], edges: [] } }));
+    const empty = renderAt("/landscape?env=dev");
+    await screen.findByText("Nothing modelled in dev yet");
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+    empty.unmount();
+
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev&kind=nothing");
+    await screen.findByText("No nodes match these filters");
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(await screen.findByRole("button", { name: "Export" })).toBeInTheDocument();
+  });
+
+  it.each(["kind=application", "layer=application"])("downloads SVG, Mermaid and draw.io of only the nodes %s keeps", async (params) => {
+    const { blobs, names, revokeObjectURL } = captureDownloads();
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt(`/landscape?env=dev&${params}`);
+    await screen.findByRole("region", { name: "Landscape graph" });
+
+    await exportAs("SVG");
+    await waitFor(() => expect(names).toHaveLength(1));
+    await exportAs("Mermaid");
+    await waitFor(() => expect(names).toHaveLength(2));
+    await exportAs("draw.io");
+    await waitFor(() => expect(names).toHaveLength(3));
+
+    expect(names.map((n) => n.replace(/\d{4}-\d{2}-\d{2}/, "<date>"))).toEqual([
+      "architecture-dev-<date>.svg",
+      "architecture-dev-<date>.mmd",
+      "architecture-dev-<date>.drawio",
+    ]);
+    expect(blobs().map((b) => b.type)).toEqual([
+      "image/svg+xml;charset=utf-8",
+      "text/plain;charset=utf-8",
+      "application/vnd.jgraph.mxfile",
+    ]);
+    for (const blob of blobs()) {
+      const text = await blob.text();
+      expect(text).toContain("Web shop");
+      expect(text).toContain("Orders API");
+      expect(text).not.toContain("EKS dev");
+      expect(text).not.toContain("Orders DB");
+    }
+    expect(revokeObjectURL).toHaveBeenCalledTimes(3);
+    expect(document.querySelector("a[download]")).toBeNull();
+  });
+
+  it("downloads the PNG, and says so when the browser can't draw it", async () => {
+    const { blobs, names } = captureDownloads();
+    const png = new Blob(["png"], { type: "image/png" });
+    vi.mocked(toPng).mockRejectedValueOnce(new Error("no canvas")).mockResolvedValueOnce(png);
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev");
+    await screen.findByRole("region", { name: "Landscape graph" });
+
+    await exportAs("PNG");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't export the PNG");
+    expect(names).toHaveLength(0);
+    expect(vi.mocked(toPng).mock.calls[0]![0]).toMatch(/^<svg /);
+
+    await exportAs("PNG");
+    await waitFor(() => expect(names).toHaveLength(1));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(names[0]).toMatch(/^architecture-dev-\d{4}-\d{2}-\d{2}\.png$/);
+    expect(blobs()).toEqual([png]);
+  });
+
+  it("works the same in the List view, marking the search result", async () => {
+    const { blobs, names } = captureDownloads();
+    Element.prototype.scrollIntoView = vi.fn();
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev&view=list");
+    await screen.findByRole("table", { name: "Nodes" });
+
+    await userEvent.type(searchBox(), "orders db");
+    await userEvent.click(within(results()).getByRole("option"));
+    await exportAs("Mermaid");
+    await waitFor(() => expect(names).toHaveLength(1));
+
+    expect(names[0]).toMatch(/^architecture-dev-\d{4}-\d{2}-\d{2}\.mmd$/);
+    const text = await blobs()[0]!.text();
+    expect(text).toMatch(/^flowchart LR\n/);
+    expect(text).toContain('n3["Orders DB"]');
+    expect(text).toContain("class n3 highlight");
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });
 });

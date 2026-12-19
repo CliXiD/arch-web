@@ -116,6 +116,28 @@ to `/`.
     environment, the view, the search or "Clear filters" keeps it, and changing it keeps the rest.
     When the filters and the layer leave no nodes, "No nodes match these filters" comes with a
     "Show all layers" button that removes `layer`.
+  - Export (SPEC-landscape-view-07): an "Export" button between the "Layer" toggle and the
+    Environment selector opens a menu with SVG, PNG, Mermaid and draw.io, in the Graph and List views
+    alike. It shows only while the landscape shows nodes: not while loading, on an error, for an
+    empty or unknown environment, or with "No nodes match these filters". Every file holds what the
+    page shows: the filters, then the layer, and the search result; a node they hide, and its edges,
+    is in no file. Files carry only names, types, owners, hidden-link counts, edge types and a
+    `calls` edge's protocol:port (Mermaid also each node's id, in a comment), never tags or
+    attributes, and always all labels, also beyond 500 nodes.
+    - SVG: the ELK layout of the canvas, each node a card with its icon, name, type and owner
+      (long text cut with "…"), its `+<n>` badge and, for the search result, a ring; edges styled by
+      type with arrowheads; a system font and no external resources. PNG: that SVG drawn on a canvas,
+      scaled down to fit 8,192 px per side; if the browser can't, "Couldn't export the PNG" shows
+      next to the button and nothing downloads.
+    - Mermaid: a `flowchart LR` with nodes `n0`, `n1`, … labelled by name (plus
+      ` (<n> hidden link(s))`), edges labelled by type (`calls https:443`), dashed types as `-.->`
+      and `runs_on` as `==>`, and the search result in a `highlight` class.
+    - draw.io: uncompressed XML with one box per node at its laid-out position (name, type, owner and
+      `+<n> hidden link(s)` on separate lines; the search result with a wider border) and one styled
+      edge per edge.
+    - Files are named `architecture-<env>-<yyyy-mm-dd>.svg|.png|.mmd|.drawio` (the local date;
+      characters other than letters, digits, `.`, `_` and `-` in the environment become `-`). They
+      are built in the browser: nothing is uploaded.
   - Environment: the `env` parameter, or the first environment when it is missing (the URL is left
     as it is). Choosing another sets `?env=` as a new history entry.
   - Add node (SPEC-landscape-view-02): editors and admins see an "Add node" button after the

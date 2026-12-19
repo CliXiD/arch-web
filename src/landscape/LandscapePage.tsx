@@ -1,4 +1,5 @@
 import { type ReactNode, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { type Graph, useGraph, useNodeTypes, useTeams } from "../api/graph";
@@ -11,6 +12,7 @@ import { toLandscapeFlow } from "./flow";
 import { toLabels } from "./labels";
 import { type Highlight, LandscapeCanvas, type OpenNode } from "./LandscapeCanvas";
 import { LandscapeFilters } from "./LandscapeFilters";
+import { LandscapeExport } from "./LandscapeExport";
 import { LandscapeList } from "./LandscapeList";
 import { type Layer, layerGraph, layers, readLayer } from "./layers";
 import { linkClass, NodePanel } from "./NodePanel";
@@ -63,12 +65,14 @@ function Loading() {
  * The search box and the filters, then the canvas or the tables of the nodes the filters and then the
  * layer keep, and the selected node's details beside them. A node with links to nodes the layer hides
  * shows their count. Type and team names come once /types and /teams answer, their ids until then, the
- * same in all of them. [SPEC-landscape-view-03], [SPEC-landscape-view-04], [SPEC-landscape-view-05],
- * [SPEC-landscape-view-06]
+ * same in all of them. While any node shows, the Export button goes into exportSlot, in the page's
+ * header. [SPEC-landscape-view-03], [SPEC-landscape-view-04], [SPEC-landscape-view-05],
+ * [SPEC-landscape-view-06], [SPEC-landscape-view-07]
  */
 function Landscape({
   graph: all,
   env,
+  exportSlot,
   view,
   filters,
   layer,
@@ -80,6 +84,8 @@ function Landscape({
 }: {
   graph: Graph;
   env: string;
+  /** The header element the Export button renders into; null until it mounts. */
+  exportSlot: HTMLElement | null;
   view: View;
   filters: Filters;
   layer: Layer | null;
@@ -154,6 +160,12 @@ function Landscape({
 
   return (
     <div className="flex flex-col gap-4">
+      {exportSlot &&
+        graph.nodes.length > 0 &&
+        createPortal(
+          <LandscapeExport input={{ graph, hiddenLinks, labels, env, highlight: highlight?.id ?? null }} flow={flow} />,
+          exportSlot,
+        )}
       <NodeSearch nodes={graph.nodes} q={q} onQuery={onQuery} onChoose={(id) => setFound({ env, view, id })} />
       <LandscapeFilters options={options} filters={filters} onToggle={onToggleFilter} onClear={onClearFilters} />
       <div className="flex items-start gap-4">
@@ -188,6 +200,7 @@ export function LandscapePage() {
   // Hidden from viewers, not access control: the API checks the role. [SPEC-identity-access-05]
   const addNode =
     canAddNode(me.data) && options.some((o) => o.id === env) ? `/nodes/new?env=${encodeURIComponent(env)}` : null;
+  const [exportSlot, setExportSlot] = useState<HTMLElement | null>(null);
 
   const unknown =
     (environments.isSuccess && options.length > 0 && !options.some((o) => o.id === env)) ||
@@ -266,6 +279,7 @@ export function LandscapePage() {
       <Landscape
         graph={graph.data}
         env={env}
+        exportSlot={exportSlot}
         view={view}
         filters={filters}
         layer={layer}
@@ -314,6 +328,8 @@ export function LandscapePage() {
               </button>
             ))}
           </div>
+          {/* The Export button, from Landscape: only while it shows nodes. No box, so no gap when empty. */}
+          <div ref={setExportSlot} className="contents" />
           <label className="flex flex-col gap-1 text-sm font-medium">
             Environment
             <select className={selectClass} value={env} onChange={(e) => onEnvironment(e.target.value)}>

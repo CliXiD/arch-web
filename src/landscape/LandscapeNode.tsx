@@ -1,51 +1,14 @@
 import { Handle, type NodeProps, Position } from "@xyflow/react";
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, createElement, useContext } from "react";
 
 import { hiddenLinksText, type Kind, type LandscapeFlowNode } from "./flow";
+import { iconShapes } from "./icons";
 
 const badgeClass =
   "absolute -top-2.5 -right-2.5 rounded-full border border-white bg-slate-700 px-1.5 text-xs font-semibold text-white";
 
 /** Whether the canvas shows labels at the current node count and zoom (see showLabels). */
 export const LabelsContext = createContext(true);
-
-const iconPaths: Record<Kind, ReactNode> = {
-  // A window: an application.
-  application: (
-    <>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M3 9h18M7 6.5h.01M10 6.5h.01" />
-    </>
-  ),
-  // Two stacked servers: infrastructure.
-  infrastructure: (
-    <>
-      <rect x="3" y="4" width="18" height="7" rx="1.5" />
-      <rect x="3" y="13" width="18" height="7" rx="1.5" />
-      <path d="M7 7.5h.01M7 16.5h.01" />
-    </>
-  ),
-  // Three linked points: a network.
-  network: (
-    <>
-      <circle cx="12" cy="5" r="2" />
-      <circle cx="5" cy="19" r="2" />
-      <circle cx="19" cy="19" r="2" />
-      <path d="M12 7v5M12 12l-5.5 5.5M12 12l5.5 5.5" />
-    </>
-  ),
-  // A cloud: an external system.
-  external: <path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z" />,
-  // Two people: a team.
-  team: (
-    <>
-      <circle cx="9" cy="8" r="3" />
-      <path d="M3 20a6 6 0 0 1 12 0" />
-      <circle cx="17" cy="9" r="2.5" />
-      <path d="M15.5 14.2A5 5 0 0 1 21 19" />
-    </>
-  ),
-};
 
 function KindIcon({ kind }: { kind: Kind }) {
   return (
@@ -59,7 +22,7 @@ function KindIcon({ kind }: { kind: Kind }) {
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      {iconPaths[kind]}
+      {iconShapes[kind].map((shape, i) => createElement(shape.tag, { key: i, ...shape.attrs }))}
     </svg>
   );
 }
