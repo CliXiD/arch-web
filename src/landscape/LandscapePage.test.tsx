@@ -7,6 +7,7 @@ import { App } from "../App";
 import { editorMe, fakeAuthClient, type Reply, requestedUrls, stubApi, testConfig, testUser } from "../test/fakeAuth";
 import { environments } from "../test/impact";
 import { devGraph, landscapeTypes, teams } from "../test/landscape";
+import { ordersApi } from "../test/nodes";
 
 // ELK runs in a web worker, which jsdom lacks: the canvas keeps the grid from toLandscapeFlow.
 vi.mock("../graph/layout", () => ({ layoutGraph: vi.fn(async (nodes: unknown[]) => nodes) }));
@@ -362,13 +363,20 @@ describe("landscape node details", () => {
   });
 
   it("goes to the focus path when a node is double-clicked", async () => {
-    stubLandscape(() => ({ body: devGraph }));
+    stubApi({
+      "/api/v1/me": { body: editorMe },
+      "/api/v1/environments": { body: environments },
+      "/api/v1/types": { body: landscapeTypes },
+      "/api/v1/teams": { body: teams },
+      "/api/v1/graph": { body: devGraph },
+      "/api/v1/nodes/dev/orders-api": { body: { ...ordersApi, environment: "dev" } },
+    });
     renderAt("/landscape?env=dev");
 
     fireEvent.doubleClick(await canvasNode("Orders API"));
 
     await waitFor(() => expect(window.location.pathname).toBe("/nodes/dev/orders-api"));
-    expect(await screen.findByText("Page not found")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Orders API" })).toBeInTheDocument();
   });
 
   it("reaches a canvas node with Tab and opens its dialog with Enter", async () => {
