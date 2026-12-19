@@ -73,7 +73,7 @@ export function ContextMenu({
           aria-disabled={item.disabled ? true : undefined}
           onClick={() => choose(item)}
           onKeyDown={(e) => onKeyDown(e, i)}
-          className={`px-3 py-1.5 outline-none focus:bg-slate-100 ${item.disabled ? "cursor-not-allowed text-slate-400" : "cursor-pointer hover:bg-slate-100"}`}
+          className={`px-3 py-1.5 focus:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-slate-900 ${item.disabled ? "cursor-not-allowed text-slate-400" : "cursor-pointer hover:bg-slate-100"}`}
         >
           {item.label}
         </li>
