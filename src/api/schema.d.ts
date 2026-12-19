@@ -570,15 +570,44 @@ export interface components {
              * @description Length of the shortest path between the node and the root.
              */
             distance: number;
-            node: components["schemas"]["GraphNode"];
+            node: components["schemas"]["ImpactNode"];
             /** @description Edge uids of one shortest path: from the node to the root upstream, from the root to the node downstream. */
             via: string[];
         };
+        ImpactNode: {
+            /**
+             * @description The node's criticality attribute; null when unset or not one of the fixed values.
+             * @enum {string|null}
+             */
+            criticality: "critical" | "high" | "medium" | "low" | null;
+            id: string;
+            /** @enum {string} */
+            kind: "application" | "infrastructure" | "network" | "external" | "team";
+            /**
+             * @description The node's lifecycle attribute; null when unset or not one of the fixed values.
+             * @enum {string|null}
+             */
+            lifecycle: "planned" | "active" | "deprecated" | "retired" | null;
+            name: string;
+            owner: string;
+            tags: string[];
+            type: string;
+        };
         ImpactRoot: {
+            /**
+             * @description The node's criticality attribute; null when unset or not one of the fixed values.
+             * @enum {string|null}
+             */
+            criticality: "critical" | "high" | "medium" | "low" | null;
             environment: string;
             id: string;
             /** @enum {string} */
             kind: "application" | "infrastructure" | "network" | "external" | "team";
+            /**
+             * @description The node's lifecycle attribute; null when unset or not one of the fixed values.
+             * @enum {string|null}
+             */
+            lifecycle: "planned" | "active" | "deprecated" | "retired" | null;
             name: string;
             owner: string;
             tags: string[];
