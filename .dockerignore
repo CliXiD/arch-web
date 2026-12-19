@@ -1,0 +1,17 @@
+# Keep the build context to what `pnpm run build` needs; never send local env files.
+.git
+.github
+node_modules
+dist
+.vite
+.env
+.env.*
+coverage
+playwright-report
+test-results
+*.log
+.idea
+.vscode
+.DS_Store
+Dockerfile
+.dockerignore
