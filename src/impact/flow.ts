@@ -12,7 +12,7 @@ export type ImpactNodeData = {
   /** "distance 2", or both distances for a node on both sides; empty for the root. */
   distance: string;
   criticality: Criticality;
-  /** The node's lifecycle is retired: drawn with a dashed border and a Retired label. */
+  /** The node's lifecycle is retired: drawn dimmed (muted surface, dashed border) with a Retired label. */
   retired: boolean;
 };
 
@@ -28,6 +28,18 @@ export const sideClass: Record<Side, string> = {
   upstream: "border-amber-500 bg-amber-50 text-amber-950",
   downstream: "border-sky-500 bg-sky-50 text-sky-950",
   both: "border-violet-500 bg-violet-50 text-violet-950",
+};
+
+/**
+ * Tailwind classes per side for a retired node: the same border and text colours on a muted
+ * surface, so it reads as dimmed while its text keeps full contrast (no opacity).
+ * [SPEC-impact-analysis-08]
+ */
+export const retiredSideClass: Record<Side, string> = {
+  root: "border-slate-500 bg-slate-500 text-white ring-2 ring-slate-500 ring-offset-2",
+  upstream: "border-amber-500 bg-white text-amber-950",
+  downstream: "border-sky-500 bg-white text-sky-950",
+  both: "border-violet-500 bg-white text-violet-950",
 };
 
 /** Node size the layout reserves: ImpactNode is w-44 inside px-3 and a 2px border, three rows high. */
@@ -56,7 +68,7 @@ export function toFlow(impact: Impact): Flow {
     const retired = lifecycle === "retired";
     return {
       retired,
-      className: retired ? ` ${retiredClass}` : "",
+      className: (side: Side) => (retired ? `${retiredSideClass[side]} ${retiredClass}` : sideClass[side]),
       label: `, criticality ${labelOf(criticality)}${retired ? ", retired" : ""}`,
     };
   };
@@ -70,7 +82,7 @@ export function toFlow(impact: Impact): Flow {
       position: place(0),
       data: { name: root.name, side: "root", distance: "", criticality: root.criticality, retired: rootMarks.retired },
       selected: true,
-      className: `${nodeClass} ${sideClass.root}${rootMarks.className}`,
+      className: `${nodeClass} ${rootMarks.className("root")}`,
       ariaLabel: `${root.name}, selected node${rootMarks.label}`,
     },
   ];
@@ -108,7 +120,7 @@ export function toFlow(impact: Impact): Flow {
       type: "impact",
       position: place(column),
       data: { name, side, distance, criticality, retired: m.retired },
-      className: `${nodeClass} ${sideClass[side]}${m.className}`,
+      className: `${nodeClass} ${m.className(side)}`,
       ariaLabel: `${ariaLabel}${m.label}`,
     });
   }

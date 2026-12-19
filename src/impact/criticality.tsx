@@ -39,7 +39,8 @@ export function RetiredLabel() {
 }
 
 /**
- * Marks a retired node in the canvas and the lists with a dashed border, keeping its side colour.
- * No opacity: dimmed text would fall below AA contrast, and the Retired label carries the meaning.
+ * Marks a retired node in the canvas and the lists with a dashed border. The canvas also draws it
+ * on a muted surface (retiredSideClass in flow.ts). No opacity: dimmed text would fall below AA
+ * contrast, and the Retired label carries the meaning.
  */
 export const retiredClass = "border-dashed";

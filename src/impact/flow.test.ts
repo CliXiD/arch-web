@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { ordersApiImpact, ordersDbImpact } from "../test/impact";
 import { retiredClass } from "./criticality";
-import { sideClass, toFlow } from "./flow";
+import { retiredSideClass, sideClass, toFlow } from "./flow";
 
 describe("toFlow", () => {
   it("marks the root selected and each side with its own class and distance", () => {
@@ -19,7 +19,7 @@ describe("toFlow", () => {
     expect(up.selected).toBeFalsy();
     expect(up.data).toEqual({ name: "Web shop", side: "upstream", distance: "distance 1", criticality: "high", retired: true });
     expect(up.ariaLabel).toBe("Web shop, upstream, distance 1, criticality High, retired");
-    expect(up.className).toContain(sideClass.upstream);
+    expect(up.className).toContain(retiredSideClass.upstream);
 
     const down = byId.get("orders-db")!;
     expect(down.data).toEqual({
@@ -37,11 +37,16 @@ describe("toFlow", () => {
     expect(down.position.x).toBeGreaterThan(root.position.x);
   });
 
-  it("marks only retired nodes, next to their side class", () => {
+  it("dims only retired nodes, with a muted surface in their side colours", () => {
     const { nodes } = toFlow(ordersApiImpact);
     const byId = new Map(nodes.map((n) => [n.id, n]));
-    expect(byId.get("web-shop")!.className).toContain(retiredClass);
-    expect(byId.get("web-shop")!.className).toContain(sideClass.upstream);
+    const webShop = byId.get("web-shop")!.className!;
+    expect(webShop).toContain(retiredClass);
+    expect(webShop).toContain(retiredSideClass.upstream);
+    expect(webShop).not.toContain(sideClass.upstream);
+    expect(webShop).not.toMatch(/opacity/);
+    expect(byId.get("orders-api")!.className).toContain(sideClass.root);
+    expect(byId.get("orders-db")!.className).toContain(sideClass.downstream);
     for (const id of ["orders-api", "orders-db", "eks-prod"]) {
       expect(byId.get(id)!.className).not.toContain(retiredClass);
       expect(byId.get(id)!.data.retired).toBe(false);
@@ -108,6 +113,8 @@ describe("toFlow", () => {
     expect(nodes[1]!.data).toMatchObject({ criticality: "low", retired: false });
     expect(nodes[0]!.ariaLabel).toBe("Cycle A, selected node, criticality Not set, retired");
     expect(nodes[0]!.className).toContain(retiredClass);
+    expect(nodes[0]!.className).toContain(retiredSideClass.root);
+    expect(nodes[0]!.className).not.toContain(sideClass.root);
     expect(edges).toHaveLength(2);
   });
 });
