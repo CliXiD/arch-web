@@ -108,6 +108,32 @@ describe("impact page", () => {
     expect(within(retired).getByText("High")).toBeInTheDocument();
   });
 
+  it("keeps the canvas light on an off-white surface when the system prefers dark", async () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({
+        matches: query === "(prefers-color-scheme: dark)",
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    );
+    expect(window.matchMedia("(prefers-color-scheme: dark)").matches).toBe(true);
+    stubImpact(() => ({ body: ordersApiImpact }));
+    renderAt("/impact/prod/orders-api");
+
+    const graph = await screen.findByRole("region", { name: "Impact graph" });
+    expect(graph).toHaveClass("bg-stone-50");
+    expect(graph).not.toHaveClass("bg-white");
+    const flow = graph.querySelector(".react-flow");
+    expect(flow).toHaveClass("light");
+    expect(flow).not.toHaveClass("dark");
+  });
+
   it("re-runs the analysis in the environment chosen, and says when the node isn't there", async () => {
     const fetchMock = stubImpact((url) => (url.pathname.includes("/uat/") ? notFound : { body: ordersApiImpact }));
     renderAt("/impact/prod/orders-api");
