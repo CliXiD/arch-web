@@ -292,7 +292,10 @@ describe("edit node page", () => {
     stubEdit({ me });
     renderAt("/nodes/prod/orders-api/edit");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("You can't edit this node. Owned by Orders team");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("You can't edit this node. Owned by Orders team");
+    // Boxed like the page's other alerts.
+    expect(alert).toHaveClass("rounded-md", "border-red-700", "bg-red-50");
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
   });

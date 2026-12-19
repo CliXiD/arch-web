@@ -71,7 +71,7 @@ export function DeleteNode({ node, onStale }: { node: Node; onStale: () => void 
         <div
           role="alertdialog"
           aria-labelledby={questionId}
-          className="absolute right-0 top-full z-10 mt-2 flex w-80 flex-col gap-3 rounded-md border border-slate-200 bg-white p-4 text-sm text-slate-900 shadow-md"
+          className="absolute right-0 top-full z-10 mt-2 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-md border border-slate-200 bg-white p-4 text-sm text-slate-900 shadow-md"
           onKeyDown={onKeyDown}
         >
           <p id={questionId} className="font-medium">

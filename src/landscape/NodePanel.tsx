@@ -19,8 +19,8 @@ const closeClass =
 /**
  * A landscape node's details beside the canvas or the list: a non-modal dialog named by the node,
  * with Focus and Impact links, then Edit for admins and editors of the owner team (display only, the
- * API is the access control) or "Owned by <team>" for everyone else. Focus moves to Close when it opens or shows another node; Close, or
- * Escape inside it, calls onClose. [SPEC-landscape-view-05], [SPEC-identity-access-05]
+ * API is the access control) or "Owned by <team>" for everyone else. Focus moves to Close when it
+ * opens or shows another node; Close, or Escape inside it, calls onClose. [SPEC-landscape-view-05], [SPEC-identity-access-05]
  */
 export function NodePanel({
   node,

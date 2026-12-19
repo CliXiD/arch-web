@@ -71,7 +71,7 @@ export function EditNodePage() {
   } else if (!canEditNode(me.data, current.node.owner)) {
     const owner = current.node.owner;
     return (
-      <p role="alert">
+      <p role="alert" className="rounded-md border border-red-700 bg-red-50 px-3 py-2 text-sm text-red-900">
         You can&apos;t edit this node. Owned by {teams.data?.find((t) => t.id === owner)?.name ?? owner}
       </p>
     );
