@@ -61,29 +61,32 @@ export function TeamsPage() {
       ) : teams.data.length === 0 ? (
         <p className="text-sm text-slate-600">No teams yet</p>
       ) : (
-        <table className="w-full max-w-5xl border-collapse rounded-md border border-slate-200 bg-white text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50">
-            <tr>
-              <th scope="col" className={cellClass}>
-                Id
-              </th>
-              <th scope="col" className={cellClass}>
-                Name
-              </th>
-              <th scope="col" className={cellClass}>
-                Node count
-              </th>
-              <th scope="col" className={cellClass}>
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {teams.data.map((team) => (
-              <TeamRow key={team.id} team={team} onNotice={setNotice} />
-            ))}
-          </tbody>
-        </table>
+        // The wrapper scrolls the table sideways on narrow screens instead of the page.
+        <div className="w-full max-w-3xl overflow-x-auto rounded-md border border-slate-200 bg-white">
+          <table className="w-full border-collapse text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50">
+              <tr>
+                <th scope="col" className={cellClass}>
+                  Id
+                </th>
+                <th scope="col" className={cellClass}>
+                  Name
+                </th>
+                <th scope="col" className={`${cellClass} text-right`}>
+                  Node count
+                </th>
+                <th scope="col" className={cellClass}>
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {teams.data.map((team) => (
+                <TeamRow key={team.id} team={team} onNotice={setNotice} />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {!teams.isPending && !teams.isError && <AddTeamForm />}
     </div>
@@ -216,7 +219,7 @@ function TeamRow({ team, onNotice }: { team: Team; onNotice: (message: string | 
           team.name
         )}
       </td>
-      <td className={cellClass}>{team.node_count}</td>
+      <td className={`${cellClass} text-right tabular-nums`}>{team.node_count}</td>
       <td className={cellClass}>
         <div className="flex flex-col items-end gap-2">
           <div className="flex justify-end gap-2">
@@ -239,12 +242,17 @@ function TeamRow({ team, onNotice }: { team: Team; onNotice: (message: string | 
             >
               Delete {team.name}
             </button>
-            {owned && (
-              <span id={ownsId} className="sr-only">
-                The team still owns nodes
-              </span>
-            )}
           </div>
+          {owned && (
+            <p id={ownsId} className="text-xs text-slate-600">
+              The team still owns nodes
+            </p>
+          )}
+          {/*
+           * In the flow of the row, not a popover like DeleteNode's: an absolute popover would be
+           * clipped by the table's overflow-x-auto wrapper, which keeps the table within narrow
+           * screens.
+           */}
           {confirming && (
             <div
               role="alertdialog"
