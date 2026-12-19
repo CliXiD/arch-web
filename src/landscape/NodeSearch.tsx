@@ -3,9 +3,9 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import type { GraphNode } from "../api/graph";
 import { searchNodes } from "./filters";
 
-const inputClass = "w-72 rounded-md border border-slate-300 bg-white px-2 py-1 font-normal";
+const inputClass = "w-72 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm font-normal";
 const popupClass =
-  "absolute top-full left-0 z-10 mt-1 w-96 rounded-md border border-slate-200 bg-white py-1 font-normal shadow-md";
+  "absolute top-full left-0 z-10 mt-1 w-96 max-w-[calc(100vw-2rem)] rounded-md border border-slate-200 bg-white py-1 font-normal shadow-md";
 const optionClass = "flex cursor-pointer justify-between gap-3 px-3 py-1.5";
 
 /** Whether a / typed into target is text, not the shortcut. */
@@ -56,7 +56,8 @@ export function NodeSearch({
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") {
-      if (open) event.preventDefault();
+      // Keeps the text: a search input's own Escape would clear it.
+      event.preventDefault();
       setExpanded(false);
       setActive(-1);
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -118,7 +119,7 @@ export function NodeSearch({
             </li>
           ))}
         </ul>
-        {results.length === 0 && <p className="px-3 py-1.5 text-slate-600">No nodes match {q.trim()}</p>}
+        {results.length === 0 && <p role="status" className="px-3 py-1.5 text-slate-600">No nodes match {q.trim()}</p>}
       </div>
     </div>
   );

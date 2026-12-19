@@ -583,6 +583,10 @@ describe("landscape search", () => {
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(searchBox()).toHaveValue("WEB-SHOP");
+    // Escape with the list closed keeps the text too.
+    await userEvent.keyboard("{Escape}");
+    expect(searchBox()).toHaveValue("WEB-SHOP");
+    expect(query().get("q")).toBe("WEB-SHOP");
   });
 
   it("focuses the search box on / from the page, but not from a field", async () => {
@@ -693,6 +697,7 @@ describe("landscape search", () => {
 
     await userEvent.type(searchBox(), "  <b>zzz</b>");
     const empty = screen.getByText("No nodes match <b>zzz</b>");
+    expect(empty).toHaveAttribute("role", "status");
     expect(empty.querySelector("b")).toBeNull();
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
 
