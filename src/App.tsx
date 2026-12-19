@@ -5,6 +5,7 @@ import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 import { AdminLayout } from "./admin/AdminLayout";
 import { EnvironmentsPage } from "./admin/EnvironmentsPage";
 import { TeamsPage } from "./admin/TeamsPage";
+import { TypesPage } from "./admin/TypesPage";
 import { ApiProvider } from "./api/ApiProvider";
 import { AuthProvider } from "./auth/AuthProvider";
 import { RequireAuth } from "./auth/RequireAuth";
@@ -52,6 +53,7 @@ function createAppRouter() {
             { index: true, element: <Navigate to="/admin/teams" replace /> },
             { path: "teams", element: <TeamsPage /> },
             { path: "environments", element: <EnvironmentsPage /> },
+            { path: "types", element: <TypesPage /> },
             { path: "*", element: <NotFound /> },
           ],
         },
