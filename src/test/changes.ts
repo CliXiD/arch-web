@@ -1,0 +1,118 @@
+import type { ChangeRequest, ChangeRequestDetail, CRSnapshot, Node } from "../api/changes";
+import type { Criticality, Lifecycle } from "../api/impact";
+import { editorMe } from "./fakeAuth";
+
+const impactNode = (
+  id: string,
+  name: string,
+  owner: string,
+  { lifecycle = null, criticality = null }: { lifecycle?: Lifecycle; criticality?: Criticality } = {},
+) => ({ id, kind: "application" as const, type: "service", name, owner, tags: [], lifecycle, criticality });
+
+/** The requester of the fixtures: an editor of team billing, which owns no target. */
+export const requesterMe = { ...editorMe, subject: "requester-sub", name: "Requester", teams: ["billing"] };
+/** An editor of orders, the owner of the fixtures' target orders-api. */
+export const ordersEditorMe = { ...editorMe, subject: "orders-sub", name: "Orders Editor", teams: ["orders"] };
+/** An editor of an unrelated team (platform). */
+export const unrelatedEditorMe = editorMe;
+export const adminMe = { ...editorMe, subject: "admin-sub", name: "Admin", roles: ["viewer", "editor", "admin"], teams: [] };
+export const viewerMe = { ...editorMe, subject: "viewer-sub", name: "Viewer", roles: ["viewer"], teams: [] };
+
+export const draftCR: ChangeRequestDetail = {
+  id: 7,
+  display_id: "CR-7",
+  provider: "internal",
+  external_ref: "CHG-100",
+  external_url: null,
+  change_type: "normal",
+  status: "draft",
+  title: "Upgrade orders-api",
+  description: "Roll out version 2.4 of orders-api.",
+  environment: "prod",
+  targets: ["orders-api"],
+  planned_start: "2027-01-10T08:00:00Z",
+  planned_end: "2027-01-10T09:00:00Z",
+  implementation_plan: "helm upgrade orders-api",
+  rollback_plan: "helm rollback orders-api",
+  requester: "requester-sub",
+  requester_name: "requester",
+  created_at: "2026-12-01T10:00:00Z",
+  updated_at: "2026-12-01T10:00:00Z",
+  submitted_at: null,
+  version: 1,
+  snapshot: null,
+};
+
+/**
+ * The frozen impact of orders-api: upstream Web shop (shop, retired, high, distance 1) and Billing
+ * API (billing, critical, distance 2); downstream Orders DB (orders, critical) and EKS prod
+ * (platform, no criticality).
+ */
+export const snapshot: CRSnapshot = {
+  taken_at: "2026-12-02T09:00:00Z",
+  upstream: [
+    { node: impactNode("web-shop", "Web shop", "shop", { lifecycle: "retired", criticality: "high" }), distance: 1 },
+    { node: impactNode("billing-api", "Billing API", "billing", { criticality: "critical" }), distance: 2 },
+  ],
+  downstream: [
+    { node: impactNode("eks-prod", "EKS prod", "platform"), distance: 1 },
+    { node: impactNode("orders-db", "Orders DB", "orders", { lifecycle: "active", criticality: "critical" }), distance: 1 },
+  ],
+  by_team: {
+    shop: { upstream: 1, downstream: 0 },
+    billing: { upstream: 1, downstream: 0 },
+    platform: { upstream: 0, downstream: 1 },
+    orders: { upstream: 0, downstream: 1 },
+  },
+  criticality_counts: { critical: 1, high: 1, medium: 0, low: 0, not_set: 0 },
+  highest_criticality: "critical",
+  model_changed_since: false,
+};
+
+export const submittedCR: ChangeRequestDetail = {
+  ...draftCR,
+  status: "submitted",
+  submitted_at: snapshot.taken_at,
+  version: 2,
+  snapshot,
+};
+
+/** The current orders-api node: owned by orders. */
+export const ordersApiNode: Node = {
+  environment: "prod",
+  id: "orders-api",
+  kind: "application",
+  type: "service",
+  name: "Orders API",
+  description: "",
+  owner: "orders",
+  attributes: {},
+  tags: [],
+  source: "ui",
+  created_at: "2026-11-01T10:00:00Z",
+  updated_at: "2026-11-01T10:00:00Z",
+  version: 1,
+};
+
+/** cr as the list returns it: without the snapshot. */
+const listItem = (cr: ChangeRequestDetail, changes: Partial<ChangeRequest>): ChangeRequest => {
+  const item: Partial<ChangeRequestDetail> = { ...cr, ...changes };
+  delete item.snapshot;
+  return item as ChangeRequest;
+};
+
+/** Two CRs, newest planned start first. */
+export const crList = {
+  items: [
+    listItem(submittedCR, { id: 9, display_id: "CR-9", title: "Move orders-db", planned_start: "2027-02-01T08:00:00Z" }),
+    listItem(draftCR, {}),
+  ],
+  next_cursor: null,
+};
+
+export const teams = {
+  items: [
+    { id: "orders", name: "Orders", created_at: "2026-11-01T10:00:00Z" },
+    { id: "shop", name: "Shop", created_at: "2026-11-01T10:00:00Z" },
+  ],
+};
