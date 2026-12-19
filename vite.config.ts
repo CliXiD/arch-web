@@ -11,5 +11,7 @@ export default defineConfig({
     restoreMocks: true,
     unstubGlobals: true,
     unstubEnvs: true,
+    // Above the 3 s async timeout in src/test/setup.ts, so a missing element fails with "Unable to find…".
+    testTimeout: 10000,
   },
 });

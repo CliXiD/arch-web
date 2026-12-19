@@ -70,8 +70,17 @@ describe("sign-in", () => {
 
 describe("shell", () => {
   it("shows Loading… in place of the menu while /me loads", async () => {
+    // /me waits for respond, which may run before the request is sent; any other request stays pending.
     let respond: (r: Response) => void = () => {};
-    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => (respond = resolve))));
+    const me = new Promise<Response>((resolve) => (respond = resolve));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) =>
+        new URL(input instanceof Request ? input.url : String(input)).pathname === "/api/v1/me"
+          ? me
+          : new Promise<Response>(() => {}),
+      ),
+    );
     renderAt("/", fakeAuthClient(testUser()));
 
     const banner = await screen.findByRole("banner");

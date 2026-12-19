@@ -64,12 +64,14 @@ describe("add node page", () => {
   });
 
   it("shows Loading the form… and then Couldn't load the form, whose Try again refetches", async () => {
+    // The first reply exists before the request is sent, so answer works whenever the request goes out.
     let answer: (reply: Reply) => void = () => {};
+    const firstReply = new Promise<Reply>((resolve) => (answer = resolve));
     let calls = 0;
     stubApi({
       "/api/v1/me": { body: shopEditorMe },
       "/api/v1/environments": { body: environments },
-      "/api/v1/types": () => (calls++ === 0 ? new Promise<Reply>((resolve) => (answer = resolve)) : { body: formTypes }),
+      "/api/v1/types": () => (calls++ === 0 ? firstReply : { body: formTypes }),
       "/api/v1/teams": { body: teams },
     });
     renderAt("/nodes/new");

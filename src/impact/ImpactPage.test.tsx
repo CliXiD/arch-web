@@ -220,8 +220,10 @@ describe("impact page", () => {
   });
 
   it("shows Loading impact… while the analysis loads", async () => {
+    // The reply exists before the request is sent, so respond works whenever the request goes out.
     let respond: (r: Reply) => void = () => {};
-    stubImpact(() => new Promise<Reply>((resolve) => (respond = resolve)));
+    const reply = new Promise<Reply>((resolve) => (respond = resolve));
+    stubImpact(() => reply);
     renderAt("/impact/prod/orders-api");
 
     const main = await screen.findByRole("main");
@@ -394,8 +396,10 @@ describe("impact page", () => {
     });
 
     it("shows no Export Markdown or Print while loading or on an error", async () => {
+      // The reply exists before the request is sent, so respond works whenever the request goes out.
       let respond: (r: Reply) => void = () => {};
-      stubImpact(() => new Promise<Reply>((resolve) => (respond = resolve)));
+      const reply = new Promise<Reply>((resolve) => (respond = resolve));
+      stubImpact(() => reply);
       renderAt("/impact/prod/orders-api?cr=CHG-1234");
       expect(await screen.findByText("Loading impact…")).toBeInTheDocument();
       expect(crBox()).toHaveValue("CHG-1234");

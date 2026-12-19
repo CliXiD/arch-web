@@ -395,6 +395,10 @@ pnpm run test
 pnpm run build
 ```
 
+Tests don't depend on finishing within 1 s under CPU load: Testing Library's async timeout
+(`findBy*`, `waitFor`) is 3 s, set in `src/test/setup.ts`, and Vitest's per-test timeout is 10 s,
+set in `vite.config.ts`. Don't pass a `timeout` to single queries.
+
 ## Documents
 
 In the hub's `docs/`: specs `specs/001_identity-access.md`, `specs/002_model.md`,

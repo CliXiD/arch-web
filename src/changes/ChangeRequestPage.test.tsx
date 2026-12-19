@@ -132,8 +132,10 @@ describe("change request page", () => {
   });
 
   it("shows loading, then not found", async () => {
+    // The reply exists before the request is sent, so answer works whenever the request goes out.
     let answer: (reply: Reply) => void = () => {};
-    stubCR(() => new Promise<Reply>((resolve) => (answer = resolve)));
+    const reply = new Promise<Reply>((resolve) => (answer = resolve));
+    stubCR(() => reply);
     renderAt("/changes/7");
     expect(await screen.findByText("Loading change request…")).toHaveAttribute("role", "status");
     answer(notFound);
