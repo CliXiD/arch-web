@@ -1,16 +1,22 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
-import { ApiError } from "../api/me";
+import { useTeams } from "../api/graph";
+import { ApiError, useMe } from "../api/me";
 import { type Node, useNode, useNodeEdges, useNodeHistory } from "../api/nodes";
 import { formatTime } from "../changes/format";
 import { buttonClass } from "../components/StatusMessage";
 import { impactPath } from "../impact/paths";
+import { canEditNode } from "./access";
 import { Attributes } from "./Attributes";
+import { DeleteNode } from "./DeleteNode";
 import { EdgeTable } from "./EdgeTable";
 import { HistoryPanel } from "./HistoryPanel";
+import { NodeNotFound } from "./NodeNotFound";
 import { NodeTabs, type TabId, tabOf } from "./NodeTabs";
+import { editNodePath } from "./paths";
 import { formatRelative } from "./relativeTime";
+import { StaleAlert } from "./StaleAlert";
 
 const placeholder = "The focus graph is coming with the next release";
 
@@ -94,9 +100,12 @@ type EdgesQuery = ReturnType<typeof useNodeEdges>;
 
 /**
  * /nodes/:env/:id: a node's details and attributes, with Overview, Edges and History tabs (the
- * active one in ?tab=) and an Impact action. The Edges tab lists every outgoing and incoming edge,
+ * active one in ?tab=) and an Impact action. Admins and editors of the owner team also get Edit and
+ * Delete (display only, the API is the access control); everyone else sees "Owned by <team>". A 412
+ * on Delete offers Reload, which refetches the node. The Edges tab lists every outgoing and incoming edge,
  * the list alternative to the focus graph; the History tab lists the change entries of the node and
- * its edges, newest first. [SPEC-app-focus-view-01], -04, -05, [NFR-006], [SPEC-editing-history-07]
+ * its edges, newest first. [SPEC-app-focus-view-01], -04, -05, [NFR-006], [SPEC-editing-history-04],
+ * -05, -07, [SPEC-identity-access-05]
  */
 export function NodePage() {
   const { env = "", id = "" } = useParams();
@@ -107,6 +116,9 @@ export function NodePage() {
   const outgoing = useNodeEdges(env, id, "from", edgesEnabled);
   const incoming = useNodeEdges(env, id, "to", edgesEnabled);
   const history = useNodeHistory(env, id, tab === "history" && node.isSuccess);
+  const me = useMe();
+  const teams = useTeams();
+  const [stale, setStale] = useState(false);
 
   const onSelect = (next: TabId) =>
     setSearchParams(
@@ -127,16 +139,7 @@ export function NodePage() {
     );
   }
   if (node.error instanceof ApiError && node.error.status === 404) {
-    return (
-      <div role="alert" className="flex flex-col items-start gap-3">
-        <p>
-          Node {env}/{id} not found
-        </p>
-        <Link to="/" className={buttonClass}>
-          Go to the landscape
-        </Link>
-      </div>
-    );
+    return <NodeNotFound env={env} id={id} />;
   }
   if (node.isError) {
     return (
@@ -151,12 +154,27 @@ export function NodePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="relative flex flex-wrap items-start justify-between gap-3">
         <h2 className="text-xl font-semibold">{node.data.name}</h2>
-        <Link to={impactPath(env, id)} className={buttonClass}>
-          Impact
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link to={impactPath(env, id)} className={buttonClass}>
+            Impact
+          </Link>
+          {canEditNode(me.data, node.data.owner) ? (
+            <>
+              <Link to={editNodePath(env, id)} className={buttonClass}>
+                Edit
+              </Link>
+              <DeleteNode node={node.data} onStale={() => setStale(true)} />
+            </>
+          ) : (
+            <p className="text-sm text-slate-600">
+              Owned by {teams.data?.find((t) => t.id === node.data.owner)?.name ?? node.data.owner}
+            </p>
+          )}
+        </div>
       </div>
+      {stale && <StaleAlert onReload={() => void node.refetch().then(() => setStale(false))} />}
       <Details node={node.data} />
       <section aria-labelledby="node-attributes" className="flex flex-col gap-2">
         <h3 id="node-attributes" className="text-base font-semibold">

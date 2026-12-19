@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { type Graph, useGraph, useNodeTypes, useTeams } from "../api/graph";
 import { useEnvironments } from "../api/impact";
@@ -180,11 +180,14 @@ function Landscape({
  * / and /landscape?env=&view=&kind=&type=&owner=&tag=&layer=&q=: one environment's whole graph on a
  * canvas, the first environment when env is missing; with view=list, as two tables. kind, type, owner
  * and tag repeat once per selected value; layer shows one layer's nodes (All when missing or unknown);
- * q is the search text. [SPEC-landscape-view-01], [SPEC-landscape-view-02], [SPEC-landscape-view-03],
+ * q is the search text. After a delete, the router state's `deleted` name shows "<name> was deleted".
+ * [SPEC-landscape-view-01], [SPEC-landscape-view-02], [SPEC-landscape-view-03],
  * [SPEC-landscape-view-04], [SPEC-landscape-view-06], [SPEC-landscape-view-08]
  */
 export function LandscapePage() {
   const [params, setParams] = useSearchParams();
+  // Only from navigation state, never the URL: the next landscape navigation drops it.
+  const deleted = (useLocation().state as { deleted?: unknown } | null)?.deleted;
   const environments = useEnvironments();
   const options = environments.data ?? [];
   const env = params.get("env") ?? options[0]?.id ?? "";
@@ -348,6 +351,11 @@ export function LandscapePage() {
           )}
         </div>
       </div>
+      {typeof deleted === "string" && (
+        <p role="status" className="rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
+          {deleted} was deleted
+        </p>
+      )}
       {body}
     </div>
   );

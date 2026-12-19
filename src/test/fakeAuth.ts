@@ -70,7 +70,7 @@ export const testConfig = {
   oidcClientId: "arch-web",
 };
 
-/** A stubbed API answer: status (default 200), JSON body and extra headers (e.g. ETag). */
+/** A stubbed API answer: status (default 200), JSON body (none for a 204) and extra headers (e.g. ETag). */
 export type Reply = { status?: number; body: unknown; headers?: Record<string, string> };
 
 /**
@@ -84,7 +84,8 @@ export function stubApi(routes: Record<string, Reply | ((url: URL, request: Requ
     const route = url.origin === testConfig.apiBaseUrl ? routes[url.pathname] : undefined;
     if (!route) return new Response("not found", { status: 404 });
     const { status = 200, body, headers } = typeof route === "function" ? await route(url, request) : route;
-    return new Response(JSON.stringify(body), {
+    // A 204 has no body.
+    return new Response(status === 204 ? null : JSON.stringify(body), {
       status,
       headers: { "Content-Type": status >= 400 ? "application/problem+json" : "application/json", ...headers },
     });

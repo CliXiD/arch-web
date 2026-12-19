@@ -2,7 +2,10 @@ import { type KeyboardEvent, useEffect, useRef } from "react";
 import { Link } from "react-router";
 
 import type { GraphNode } from "../api/graph";
+import { useMe } from "../api/me";
 import { impactPath } from "../impact/paths";
+import { canEditNode } from "../nodes/access";
+import { editNodePath } from "../nodes/paths";
 import type { Labels } from "./labels";
 import { focusPath } from "./paths";
 
@@ -15,8 +18,9 @@ const closeClass =
 
 /**
  * A landscape node's details beside the canvas or the list: a non-modal dialog named by the node,
- * with Focus and Impact links. Focus moves to Close when it opens or shows another node; Close, or
- * Escape inside it, calls onClose. [SPEC-landscape-view-05]
+ * with Focus and Impact links, then Edit for admins and editors of the owner team (display only, the
+ * API is the access control) or "Owned by <team>" for everyone else. Focus moves to Close when it
+ * opens or shows another node; Close, or Escape inside it, calls onClose. [SPEC-landscape-view-05], [SPEC-identity-access-05]
  */
 export function NodePanel({
   node,
@@ -29,6 +33,7 @@ export function NodePanel({
   labels: Labels;
   onClose: () => void;
 }) {
+  const me = useMe();
   const close = useRef<HTMLButtonElement>(null);
   const headingId = "landscape-node-panel";
 
@@ -80,6 +85,13 @@ export function NodePanel({
         <Link to={impactPath(env, node.id)} aria-label={`Impact ${node.name}`} className={linkClass}>
           Impact
         </Link>
+        {canEditNode(me.data, node.owner) ? (
+          <Link to={editNodePath(env, node.id)} aria-label={`Edit ${node.name}`} className={linkClass}>
+            Edit
+          </Link>
+        ) : (
+          <p className="text-slate-600">Owned by {labels.team(node.owner)}</p>
+        )}
       </div>
     </aside>
   );
