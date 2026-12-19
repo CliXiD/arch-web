@@ -37,7 +37,7 @@ describe("toFlow", () => {
     expect(down.position.x).toBeGreaterThan(root.position.x);
   });
 
-  it("dims only retired nodes, next to their side class", () => {
+  it("marks only retired nodes, next to their side class", () => {
     const { nodes } = toFlow(ordersApiImpact);
     const byId = new Map(nodes.map((n) => [n.id, n]));
     expect(byId.get("web-shop")!.className).toContain(retiredClass);

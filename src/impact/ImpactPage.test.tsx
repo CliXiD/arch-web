@@ -78,7 +78,7 @@ describe("impact page", () => {
     expect(within(graph).getByLabelText("Orders DB, downstream, distance 1, criticality Critical")).toBeInTheDocument();
   });
 
-  it("shows each node's criticality, and retired nodes dimmed with Retired, in the lists and the canvas", async () => {
+  it("shows each node's criticality, and retired nodes marked with Retired and a dashed border, in the lists and the canvas", async () => {
     stubImpact(() => ({ body: ordersApiImpact }));
     renderAt("/impact/prod/orders-api");
 

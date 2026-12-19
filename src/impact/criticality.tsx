@@ -38,5 +38,8 @@ export function RetiredLabel() {
   return <span className={`${pillClass} border-slate-500 bg-slate-200 text-slate-800`}>Retired</span>;
 }
 
-/** Dims a retired node in the canvas and the lists; its text still says Retired. */
-export const retiredClass = "opacity-60";
+/**
+ * Marks a retired node in the canvas and the lists with a dashed border, keeping its side colour.
+ * No opacity: dimmed text would fall below AA contrast, and the Retired label carries the meaning.
+ */
+export const retiredClass = "border-dashed";

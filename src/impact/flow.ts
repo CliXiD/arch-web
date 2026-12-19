@@ -12,7 +12,7 @@ export type ImpactNodeData = {
   /** "distance 2", or both distances for a node on both sides; empty for the root. */
   distance: string;
   criticality: Criticality;
-  /** The node's lifecycle is retired: drawn dimmed with a Retired label. */
+  /** The node's lifecycle is retired: drawn with a dashed border and a Retired label. */
   retired: boolean;
 };
 

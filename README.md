@@ -61,11 +61,12 @@ coming soon.".
   - Criticality and lifecycle (`specs/002_model.md`, SPEC-model-11): every node, in the canvas
     (the selected node included) and in the lists, shows a criticality badge, `Critical`, `High`,
     `Medium`, `Low` or `Not set` when the node has none, read by screen readers as
-    `Criticality: <label>`. A retired node is drawn dimmed with a `Retired` label in both the canvas
-    and the lists; it keeps its side colour, distance, path and edges, stays in its team and is
+    `Criticality: <label>`. A retired node has a dashed border (in the lists also a grey left bar and
+    background) and a `Retired` label in both the canvas and the lists, with its text at full
+    contrast; it keeps its side colour, distance, path and edges, stays in its team and is
     counted in the team heading. Other lifecycle values show no label. Canvas nodes are announced as
     `<name>, <side>, distance <n>, criticality <label>` plus `, retired` when retired. Meaning is
-    always in the text; colour and dimming only repeat it.
+    always in the text; colour and the dashed border only repeat it.
   - Controls: "Environment" (re-runs the analysis for the same id in the chosen environment),
     "Maximum depth" (Unlimited or 1–10) and one "Edge types" checkbox per edge type but `owned_by`,
     all checked by default; the last checked one can't be unchecked. Depth and edge types are kept

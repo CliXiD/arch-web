@@ -50,7 +50,7 @@ function Section({
             {teams.get(team)!.map((e) => (
               <li
                 key={e.node.id}
-                className={`flex flex-col gap-0.5 px-3 py-2 text-sm${e.node.lifecycle === "retired" ? ` ${retiredClass}` : ""}`}
+                className={`flex flex-col gap-0.5 px-3 py-2 text-sm${e.node.lifecycle === "retired" ? ` ${retiredClass} border-l-4 border-l-slate-400 bg-slate-50` : ""}`}
               >
                 <span>
                   <span className="font-medium">{e.node.name}</span>{" "}
