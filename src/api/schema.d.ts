@@ -180,6 +180,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/impact/{environment}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The nodes that reach a node (upstream) and that it reaches (downstream) */
+        get: operations["get-impact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -523,6 +540,49 @@ export interface components {
             items: components["schemas"]["Change"][];
             /** @description Cursor of the next page; null on the last page. */
             next_cursor: string | null;
+        };
+        Impact: {
+            /** @description Per owner team of a returned node, its node counts in upstream and downstream. */
+            by_team: {
+                [key: string]: components["schemas"]["ImpactCount"];
+            };
+            downstream: components["schemas"]["ImpactEntry"][];
+            edges: components["schemas"]["ImpactEdge"][];
+            root: components["schemas"]["ImpactRoot"];
+            upstream: components["schemas"]["ImpactEntry"][];
+        };
+        ImpactCount: {
+            /** Format: int64 */
+            downstream: number;
+            /** Format: int64 */
+            upstream: number;
+        };
+        ImpactEdge: {
+            from: string;
+            to: string;
+            type: string;
+            /** Format: uuid */
+            uid: string;
+        };
+        ImpactEntry: {
+            /**
+             * Format: int64
+             * @description Length of the shortest path between the node and the root.
+             */
+            distance: number;
+            node: components["schemas"]["GraphNode"];
+            /** @description Edge uids of one shortest path: from the node to the root upstream, from the root to the node downstream. */
+            via: string[];
+        };
+        ImpactRoot: {
+            environment: string;
+            id: string;
+            /** @enum {string} */
+            kind: "application" | "infrastructure" | "network" | "external" | "team";
+            name: string;
+            owner: string;
+            tags: string[];
+            type: string;
         };
         InUseProblem: {
             /**
@@ -2119,6 +2179,99 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-impact": {
+        parameters: {
+            query?: {
+                /** @description Which lists to compute; the other one is empty. */
+                direction?: "up" | "down" | "both";
+                /** @description Drop nodes farther than this; absent is unlimited. */
+                max_depth?: number;
+                /** @description Edge types to follow, comma-separated; absent is every type. Unknown gives 422; owned_by is never followed. */
+                edge_types?: string[];
+            };
+            header?: never;
+            path: {
+                environment: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Impact"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
