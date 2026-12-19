@@ -33,6 +33,7 @@ function stubNode(node: Reply | (() => Reply | Promise<Reply>), edges: Reply | (
     "/api/v1/nodes/prod/orders-api": node,
     "/api/v1/nodes/prod/missing": notFound,
     "/api/v1/edges": edges,
+    "/api/v1/history": { body: emptyPage },
   });
 }
 
@@ -153,7 +154,8 @@ describe("node page", () => {
     const history = screen.getByRole("tab", { name: "History" });
     expect(history).toHaveFocus();
     expect(history).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tabpanel", { name: "History" })).toHaveTextContent(placeholder);
+    expect(await within(screen.getByRole("tabpanel", { name: "History" })).findByText("No changes recorded")).toBeInTheDocument();
+    expect(screen.getByRole("tabpanel", { name: "History" })).not.toHaveTextContent(placeholder);
 
     await user.keyboard("{ArrowRight}");
     expect(window.location.search).toBe("?view=keep");
@@ -179,7 +181,7 @@ describe("node page", () => {
     expect(window.location.search).toBe("?tab=edges");
     await user.keyboard("{ArrowRight}");
     expect(window.location.search).toBe("?tab=history");
-    expect(screen.getByRole("tabpanel", { name: "History" })).toHaveTextContent(placeholder);
+    expect(await within(screen.getByRole("tabpanel", { name: "History" })).findByText("No changes recorded")).toBeInTheDocument();
     await user.keyboard("{Home}");
     expect(window.location.search).toBe("");
     expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");

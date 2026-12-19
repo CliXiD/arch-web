@@ -2,12 +2,13 @@ import type { ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import { ApiError } from "../api/me";
-import { type Node, useNode, useNodeEdges } from "../api/nodes";
+import { type Node, useNode, useNodeEdges, useNodeHistory } from "../api/nodes";
 import { formatTime } from "../changes/format";
 import { buttonClass } from "../components/StatusMessage";
 import { impactPath } from "../impact/paths";
 import { Attributes } from "./Attributes";
 import { EdgeTable } from "./EdgeTable";
+import { HistoryPanel } from "./HistoryPanel";
 import { NodeTabs, type TabId, tabOf } from "./NodeTabs";
 import { formatRelative } from "./relativeTime";
 
@@ -94,7 +95,8 @@ type EdgesQuery = ReturnType<typeof useNodeEdges>;
 /**
  * /nodes/:env/:id: a node's details and attributes, with Overview, Edges and History tabs (the
  * active one in ?tab=) and an Impact action. The Edges tab lists every outgoing and incoming edge,
- * the list alternative to the focus graph. [SPEC-app-focus-view-01], -04, -05, [NFR-006]
+ * the list alternative to the focus graph; the History tab lists the change entries of the node and
+ * its edges, newest first. [SPEC-app-focus-view-01], -04, -05, [NFR-006], [SPEC-editing-history-07]
  */
 export function NodePage() {
   const { env = "", id = "" } = useParams();
@@ -104,6 +106,7 @@ export function NodePage() {
   const edgesEnabled = tab === "edges" && node.isSuccess;
   const outgoing = useNodeEdges(env, id, "from", edgesEnabled);
   const incoming = useNodeEdges(env, id, "to", edgesEnabled);
+  const history = useNodeHistory(env, id, tab === "history" && node.isSuccess);
 
   const onSelect = (next: TabId) =>
     setSearchParams(
@@ -164,6 +167,8 @@ export function NodePage() {
       <NodeTabs active={tab} onSelect={onSelect}>
         {tab === "edges" ? (
           <EdgesPanel env={env} outgoing={outgoing} incoming={incoming} />
+        ) : tab === "history" ? (
+          <HistoryPanel history={history} />
         ) : (
           <p className="text-sm text-slate-600">{placeholder}</p>
         )}
