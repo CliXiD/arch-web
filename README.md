@@ -10,7 +10,8 @@ PKCE, tokens in memory only, silent refresh), an app shell whose user menu comes
 `/impact/:env/:id`. The change request slice adds `/changes`, `/changes/new` and `/changes/:id`.
 The landscape slice adds the header's Main navigation and the landscape at `/`. The node page
 slice adds `/nodes/:env/:id`, a node's details with its edges as a list. The approvals
-slice adds the approvals panel and decision forms on `/changes/:id`, and `/approvals`.
+slice adds the approvals panel and decision forms on `/changes/:id`, and `/approvals`. The add
+node slice adds `/nodes/new`, a form to create a node, and the landscape's Add node links.
 
 ## Prerequisites
 
@@ -117,12 +118,52 @@ to `/`.
     "Show all layers" button that removes `layer`.
   - Environment: the `env` parameter, or the first environment when it is missing (the URL is left
     as it is). Choosing another sets `?env=` as a new history entry.
+  - Add node (SPEC-landscape-view-02): editors and admins see an "Add node" button after the
+    Environment selector, and the empty state adds an "Add a node" link; both go to
+    `/nodes/new?env=<env>` once the environment is a known one. Viewers, and everyone while
+    `GET /api/v1/me` loads or fails, see neither. This hides links and nothing more: it is not access
+    control, the API checks the role and the owner team.
   - Scale (NFR-005): beyond 500 nodes, names, types, owners and edge labels show only from zoom 0.6;
     below it each node shows only its icon. Only the visible part of the canvas is rendered.
   - States: "Loading the landscape…" over a skeleton; "Environment <env> doesn't exist" (with the
     selector still there) for an environment not in `GET /api/v1/environments` or a `422`; "Nothing
-    modelled in <env> yet" for an empty graph; "No environments are configured"; "Couldn't load the
+    modelled in <env> yet" for an empty graph (with "Add a node" for editors and admins); "No environments are configured"; "Couldn't load the
     landscape" with "Try again" on an error.
+
+- **`/nodes/new?env=`**: the Add node form (`specs/003_editing-history.md`, SPEC-editing-history-01;
+  `specs/002_model.md`, SPEC-model-03, -05, -10 and -11), saved with `POST /api/v1/nodes`. Without
+  the editor or admin role the page says "You need the editor role to add a node". While
+  `GET /api/v1/environments` and `GET /api/v1/types` load it says "Loading the form…"; if either
+  fails, "Couldn't load the form" with "Try again".
+  - Fields, in order, "Fields marked * are required" above them: Environment * (the environments in
+    the API's order; preselected from `env` when it is a known one, otherwise "Choose an
+    environment"), Type * ("Choose a type", then one group per kind that has types: Application,
+    Infrastructure, Network, External, Team, each sorted by name), Id * (checked as typed against
+    `^[a-z0-9][a-z0-9-]{1,62}$`: "Use 2–63 lowercase letters, digits or hyphens, starting with a
+    letter or digit"; Save with an empty or invalid id sends nothing and focuses it), Name *,
+    Description, Owner * ("Choose a team"; every team for an admin, the user's own teams by name for
+    an editor; an editor in no team gets a disabled select with "You aren't in any team; ask an
+    admin to add you to one", and Save is disabled), and Tags.
+  - Tags and array attributes are chip inputs: Enter adds the trimmed text as a chip (never
+    submitting), each chip has a "Remove <value>" button, and text left in the input is added on
+    Save.
+  - Attributes: one field per property of the type's `attributes_schema`, sorted by name and
+    labelled with it: a string as a text input, a number as a number input with its `minimum` and
+    `maximum`, either with `enum` as a select ("Not set", then the values; `lifecycle` as Planned,
+    Active, Deprecated, Retired and `criticality` as Critical, High, Medium, Low), a boolean as a
+    checkbox and an array of strings as a chip input; other shapes are not shown. A required
+    property has `aria-required` and a `*`. Values are kept by name when the type changes, and the
+    body sends only the selected type's set attributes (booleans always). No value is ever logged.
+  - Errors: a `422` shows each message under its field (`body.<field>`, `body.tags[<i>]`,
+    `body.attributes.<name>[<i>]`) with `aria-invalid`, and an alert "Fix these fields" lists every
+    error, a field's as a button that focuses it, any other as text. A secret
+    (`/problems/secret-detected`) shows "This looks like a secret; secrets must not be stored in
+    Architecture E2E", never the value. A `409` shows "A node with id <id> already exists in <env>"
+    at the id and in the alert; a `403` the problem's detail (or "You can't add a node for this
+    team"); anything else "Couldn't add the node". Save is disabled while saving, and success opens
+    `/nodes/<env>/<id>`.
+  - Cancel sends nothing: it goes back when the page was reached in the app, otherwise to the
+    landscape of the selected environment (`/?env=<env>`, or `/`).
 
 - **`/nodes/:env/:id`**: one node's page (`specs/006_app-focus-view.md`, SPEC-app-focus-view-01,
   -04 and -05), from `GET /api/v1/nodes/{environment}/{id}`. Nothing links to it yet.
@@ -334,7 +375,8 @@ pnpm run build
 
 ## Documents
 
-In the hub's `docs/`: specs `specs/001_identity-access.md`, `specs/005_landscape-view.md`,
+In the hub's `docs/`: specs `specs/001_identity-access.md`, `specs/002_model.md`,
+`specs/003_editing-history.md`, `specs/005_landscape-view.md`,
 `specs/006_app-focus-view.md`, `specs/007_impact-analysis.md`, `specs/009_operations.md` and
 `specs/010_change-management.md`; ADRs `adr/0007` (frontend stack), `adr/0008` (Keycloak),
 `adr/0010` (CI), `adr/0011` (observability, `traceparent`) and `adr/0013` (runtime versions).
