@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../App";
 import { formatTime } from "../changes/format";
+import { adminMe, ordersEditorMe, shopEditorMe, viewerMe } from "../test/changes";
 import { editorMe, fakeAuthClient, type Reply, requestedUrls, stubApi, testConfig, testUser } from "../test/fakeAuth";
+import { environments } from "../test/impact";
+import { teams } from "../test/landscape";
 import { emptyPage, incomingPage, ordersApi, outgoingPage1, outgoingPage2 } from "../test/nodes";
 
 const placeholder = "The focus graph is coming with the next release";
@@ -325,5 +328,193 @@ describe("node page", () => {
     expect(await screen.findByRole("table", { name: "Outgoing" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("table", { name: "Incoming" })).toBeInTheDocument());
     expect(edgeUrls(fetchMock).length).toBeGreaterThan(before);
+  });
+});
+
+/** /teams with orders, so its name shows. */
+const ordersTeams = {
+  items: [...teams.items, { id: "orders", name: "Orders team", created_at: "2026-01-01T00:00:00Z" }],
+};
+
+const staleMessage = "Someone else changed this node since you opened it.";
+
+type Sent = { method: string; ifMatch: string | null };
+
+/**
+ * Stubs /me with me, /teams with orders, orders-api in prod (GET answers get(), DELETE remove(), each
+ * DELETE landing in sent), its edges, and the prod landscape.
+ */
+function stubWrite({
+  me = ordersEditorMe,
+  get = () => ({ body: ordersApi }),
+  remove = () => ({ status: 204, body: null }),
+  edges = pagedEdges,
+}: {
+  me?: unknown | (() => Promise<Reply>);
+  get?: () => Reply;
+  remove?: () => Reply;
+  edges?: (url: URL) => Reply;
+} = {}) {
+  const sent: Sent[] = [];
+  const fetchMock = stubApi({
+    "/api/v1/me": typeof me === "function" ? (me as () => Promise<Reply>) : { body: me },
+    "/api/v1/teams": { body: ordersTeams },
+    "/api/v1/nodes/prod/orders-api": (_url, request) => {
+      if (request.method === "GET") return get();
+      sent.push({ method: request.method, ifMatch: request.headers.get("If-Match") });
+      return remove();
+    },
+    "/api/v1/edges": edges,
+    "/api/v1/history": { body: emptyPage },
+    "/api/v1/environments": { body: environments },
+    "/api/v1/types": { body: { node_types: [], edge_types: [] } },
+    "/api/v1/graph": { body: { environment: "prod", nodes: [], edges: [] } },
+  });
+  return { fetchMock, sent };
+}
+
+describe("node page Edit and Delete", () => {
+  it.each([
+    ["an admin", adminMe],
+    ["an editor of the owner team", ordersEditorMe],
+  ])("shows %s Edit to the edit page and Delete", async (_who, me) => {
+    stubWrite({ me });
+    renderAt("/nodes/prod/orders-api");
+
+    expect(await screen.findByRole("link", { name: "Edit" })).toHaveAttribute("href", "/nodes/prod/orders-api/edit");
+    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+    expect(screen.queryByText(/Owned by/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a viewer", viewerMe],
+    ["an editor of another team", shopEditorMe],
+  ])("shows %s Owned by the team's name, without Edit or Delete", async (_who, me) => {
+    stubWrite({ me });
+    renderAt("/nodes/prod/orders-api");
+
+    expect(await screen.findByText("Owned by Orders team")).toBeInTheDocument();
+    expect(await screen.findByText(me.name)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
+
+  it("shows Owned by while /me is unresolved", async () => {
+    stubWrite({ me: () => new Promise<Reply>(() => {}) });
+    renderAt("/nodes/prod/orders-api");
+
+    expect(await screen.findByText("Owned by Orders team")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
+
+  it("confirms Delete in the page with the edge count, focusing Cancel, which closes it and refocuses Delete", async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, "confirm");
+    stubWrite();
+    renderAt("/nodes/prod/orders-api");
+
+    const opener = await screen.findByRole("button", { name: "Delete" });
+    await user.click(opener);
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete Orders API? This also removes 3 edges." });
+    expect(within(dialog).getAllByRole("button").map((b) => b.textContent)).toEqual(["Delete", "Cancel"]);
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("shows Counting edges… with Delete disabled while the edges load", async () => {
+    const user = userEvent.setup();
+    stubWrite({ edges: () => new Promise<Reply>(() => {}) as never });
+    renderAt("/nodes/prod/orders-api");
+
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete Orders API?" });
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Counting edges…");
+    expect(within(dialog).getByRole("button", { name: "Delete" })).toBeDisabled();
+  });
+
+  it("shows Couldn't count the edges with Try again and no enabled Delete", async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    stubWrite({ edges: (url) => (fail ? serverError : pagedEdges(url)) });
+    renderAt("/nodes/prod/orders-api");
+
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete Orders API?" });
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't count the edges");
+    expect(within(dialog).getByRole("button", { name: "Delete" })).toBeDisabled();
+
+    fail = false;
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(
+      await screen.findByRole("alertdialog", { name: "Delete Orders API? This also removes 3 edges." }),
+    ).toBeInTheDocument();
+  });
+
+  it("deletes with If-Match and opens the landscape with Orders API was deleted", async () => {
+    const user = userEvent.setup();
+    const { sent } = stubWrite();
+    renderAt("/nodes/prod/orders-api");
+
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("alertdialog", { name: /This also removes 3 edges/ });
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    expect(await screen.findByText("Orders API was deleted")).toHaveAttribute("role", "status");
+    expect(window.location.pathname + window.location.search).toBe("/?env=prod");
+    expect(sent).toEqual([{ method: "DELETE", ifMatch: '"4"' }]);
+  });
+
+  it("says 1 edge, and on a 412 closes the confirmation and shows the stale alert, whose Reload refetches the node", async () => {
+    const user = userEvent.setup();
+    let version = 4;
+    const selfLoop = { ...incomingPage.items[0], uid: "uid-self", from: "orders-api", to: "orders-api" };
+    const { fetchMock } = stubWrite({
+      get: () => ({ body: version === 4 ? ordersApi : { ...ordersApi, name: "Orders service", version: 5 } }),
+      remove: () => {
+        version = 5;
+        return {
+          status: 412,
+          body: { type: "/problems/stale", title: "Precondition Failed", status: 412, detail: "stale" },
+        };
+      },
+      edges: () => ({ body: { items: [selfLoop], next_cursor: null } }),
+    });
+    renderAt("/nodes/prod/orders-api");
+
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete Orders API? This also removes 1 edge." });
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(staleMessage);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    const before = nodeUrls(fetchMock).length;
+    await user.click(within(alert).getByRole("button", { name: "Reload" }));
+    expect(await screen.findByRole("heading", { name: "Orders service" })).toBeInTheDocument();
+    expect(nodeUrls(fetchMock).length).toBeGreaterThan(before);
+    await waitFor(() => expect(screen.queryByText(staleMessage)).not.toBeInTheDocument());
+  });
+
+  it.each([
+    [403, "You may only delete your team's nodes", "You may only delete your team's nodes"],
+    [403, undefined, "You can't delete this node"],
+    [500, "db down", "Couldn't delete the node"],
+  ])("shows a %s with detail %s as %s", async (status, detail, message) => {
+    const user = userEvent.setup();
+    stubWrite({ remove: () => ({ status, body: { title: "Error", status, detail } }) });
+    renderAt("/nodes/prod/orders-api");
+
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("alertdialog", { name: /This also removes 3 edges/ });
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(message);
+    expect(screen.queryByText(/db down/)).not.toBeInTheDocument();
   });
 });

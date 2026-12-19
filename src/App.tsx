@@ -15,6 +15,7 @@ import { Shell } from "./components/Shell";
 import type { AppConfig } from "./config";
 import { ImpactPage } from "./impact/ImpactPage";
 import { LandscapePage } from "./landscape/LandscapePage";
+import { EditNodePage } from "./nodes/EditNodePage";
 import { NewNodePage } from "./nodes/NewNodePage";
 import { NodePage } from "./nodes/NodePage";
 import { AuthCallback } from "./routes/AuthCallback";
@@ -35,6 +36,7 @@ function createAppRouter() {
         { path: "impact/:env/:id", element: <ImpactPage /> },
         { path: "nodes/new", element: <NewNodePage /> },
         { path: "nodes/:env/:id", element: <NodePage /> },
+        { path: "nodes/:env/:id/edit", element: <EditNodePage /> },
         { path: "changes", element: <ChangeListPage /> },
         { path: "changes/new", element: <NewChangeRequestPage /> },
         { path: "changes/:id", element: <ChangeRequestPage /> },
