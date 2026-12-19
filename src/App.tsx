@@ -8,18 +8,28 @@ import { RequireAuth } from "./auth/RequireAuth";
 import { type AuthClient, callbackPath } from "./auth/userManager";
 import { Shell } from "./components/Shell";
 import type { AppConfig } from "./config";
+import { ImpactPage } from "./impact/ImpactPage";
 import { AuthCallback } from "./routes/AuthCallback";
+
+function ComingSoon() {
+  return <p>The landscape is coming soon.</p>;
+}
 
 function createAppRouter() {
   return createBrowserRouter([
     { path: callbackPath, element: <AuthCallback /> },
     {
-      path: "*",
+      path: "/",
       element: (
         <RequireAuth>
           <Shell />
         </RequireAuth>
       ),
+      children: [
+        { index: true, element: <ComingSoon /> },
+        { path: "impact/:env/:id", element: <ImpactPage /> },
+        { path: "*", element: <ComingSoon /> },
+      ],
     },
   ]);
 }

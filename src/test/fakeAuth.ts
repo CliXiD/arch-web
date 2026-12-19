@@ -70,18 +70,34 @@ export const testConfig = {
   oidcClientId: "arch-web",
 };
 
-/** Stubs fetch so GET /api/v1/me answers with status and body; returns the mock. */
-export function stubMe(status: number, body: unknown) {
+/** A stubbed API answer: status (default 200) and JSON body. */
+export type Reply = { status?: number; body: unknown };
+
+/**
+ * Stubs fetch for the API: routes maps a path (`/api/v1/me`) to its reply, or to a function of the
+ * request URL returning one (or a promise of one). Any other URL answers 404. Returns the mock.
+ */
+export function stubApi(routes: Record<string, Reply | ((url: URL) => Reply | Promise<Reply>)>) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-    const url = input instanceof Request ? input.url : String(input);
-    if (url === `${testConfig.apiBaseUrl}/api/v1/me`) {
-      return new Response(JSON.stringify(body), {
-        status,
-        headers: { "Content-Type": status >= 400 ? "application/problem+json" : "application/json" },
-      });
-    }
-    return new Response("not found", { status: 404 });
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const route = url.origin === testConfig.apiBaseUrl ? routes[url.pathname] : undefined;
+    if (!route) return new Response("not found", { status: 404 });
+    const { status = 200, body } = typeof route === "function" ? await route(url) : route;
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": status >= 400 ? "application/problem+json" : "application/json" },
+    });
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
+}
+
+/** The URLs of every request the stubbed fetch received. */
+export function requestedUrls(fetchMock: ReturnType<typeof stubApi>): URL[] {
+  return fetchMock.mock.calls.map(([input]) => new URL(input instanceof Request ? input.url : String(input)));
+}
+
+/** Stubs fetch so GET /api/v1/me answers with status and body; returns the mock. */
+export function stubMe(status: number, body: unknown) {
+  return stubApi({ "/api/v1/me": { status, body } });
 }

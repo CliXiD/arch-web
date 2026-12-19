@@ -1,9 +1,11 @@
+import { Outlet } from "react-router";
+
 import { ApiError, isAuthUnavailable, useMe } from "../api/me";
 import { useAuth } from "../auth/context";
 import { buttonClass, SignInUnavailable, StatusMessage } from "./StatusMessage";
 import { UserMenu } from "./UserMenu";
 
-/** The app shell: header with the user menu from /api/v1/me, and the main content. */
+/** The app shell: header with the user menu from /api/v1/me, and the current route in the main content. */
 export function Shell() {
   const { signOut } = useAuth();
   const me = useMe();
@@ -44,7 +46,7 @@ export function Shell() {
         )}
       </header>
       <main className="p-6">
-        <p>The landscape is coming soon.</p>
+        <Outlet />
       </main>
     </div>
   );
