@@ -107,6 +107,25 @@ describe("shell", () => {
     expect(menu).toHaveFocus();
   });
 
+  it.each([
+    ["an editor", editorMe, true],
+    ["an admin", { ...editorMe, roles: ["viewer", "editor", "admin"] }, true],
+    ["a viewer with cab", { ...editorMe, roles: ["viewer", "cab"], teams: [] }, true],
+    ["a plain viewer", { ...editorMe, roles: ["viewer"], teams: [] }, false],
+  ])("shows the Approvals link in the main navigation to %s: %s", async (_, me, shown) => {
+    stubMe(200, me);
+    renderAt("/some/route", fakeAuthClient(testUser()));
+
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    await within(screen.getByRole("banner")).findByRole("button", { name: "Editor Local" });
+    expect(within(nav).getByRole("link", { name: "Change requests" })).toHaveAttribute("href", "/changes");
+    if (shown) {
+      expect(within(nav).getByRole("link", { name: "Approvals" })).toHaveAttribute("href", "/approvals");
+    } else {
+      expect(within(nav).queryByRole("link", { name: "Approvals" })).not.toBeInTheDocument();
+    }
+  });
+
   it.each(["/", "/landscape?env=prod"])("marks Landscape as the current page in the Main navigation at %s", async (path) => {
     stubLandscape();
     renderAt(path, fakeAuthClient(testUser()));

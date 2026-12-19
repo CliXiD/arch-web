@@ -12,6 +12,8 @@ export type NavEntry = {
 export const navEntries: NavEntry[] = [
   { label: "Landscape", to: "/", match: ["/", "/landscape"] },
   { label: "Change requests", to: "/changes", match: ["/changes/*"] },
+  // Editors (admins included) and cab members decide on change requests. [SPEC-change-management-11]
+  { label: "Approvals", to: "/approvals", match: ["/approvals"], roles: ["editor", "cab"] },
 ];
 
 /**

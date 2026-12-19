@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { type ChangeRequestFilters, crStatuses, type CRStatus, useChangeRequests, useTeams } from "../api/changes";
+import {
+  type ChangeRequest,
+  type ChangeRequestFilters,
+  crStatuses,
+  type CRStatus,
+  useChangeRequests,
+  useTeams,
+} from "../api/changes";
 import { useEnvironments } from "../api/impact";
 import { useMe } from "../api/me";
 import { buttonClass } from "../components/StatusMessage";
@@ -35,6 +42,70 @@ function Filter({
 }
 
 const cellClass = "px-3 py-2 text-left";
+
+/** A page of change requests, as /changes and /approvals list them, with "Load more". */
+export function ChangeTable({
+  items,
+  list,
+}: {
+  items: ChangeRequest[];
+  list: { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => Promise<unknown> };
+}) {
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <table className="w-full max-w-5xl border-collapse rounded-md border border-slate-200 bg-white text-sm">
+        <thead className="border-b border-slate-200 bg-slate-50">
+          <tr>
+            <th scope="col" className={cellClass}>
+              CR
+            </th>
+            <th scope="col" className={cellClass}>
+              Title
+            </th>
+            <th scope="col" className={cellClass}>
+              Status
+            </th>
+            <th scope="col" className={cellClass}>
+              Environment
+            </th>
+            <th scope="col" className={cellClass}>
+              Planned start
+            </th>
+            <th scope="col" className={cellClass}>
+              Requester
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {items.map((cr) => (
+            <tr key={cr.id}>
+              <td className={cellClass}>
+                <Link to={`/changes/${cr.id}`} className="underline">
+                  {cr.display_id}
+                </Link>
+              </td>
+              <td className={cellClass}>{cr.title}</td>
+              <td className={cellClass}>{statusLabel[cr.status]}</td>
+              <td className={cellClass}>{cr.environment}</td>
+              <td className={cellClass}>{formatTime(cr.planned_start)}</td>
+              <td className={cellClass}>{cr.requester_name}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {list.hasNextPage && (
+        <button
+          type="button"
+          className={buttonClass}
+          onClick={() => void list.fetchNextPage()}
+          disabled={list.isFetchingNextPage}
+        >
+          Load more
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** /changes: every change request, newest planned start first, with filters. [SPEC-change-management-11] */
 export function ChangeListPage() {
@@ -89,58 +160,7 @@ export function ChangeListPage() {
       ) : items.length === 0 ? (
         <p className="text-sm text-slate-600">No change requests yet</p>
       ) : (
-        <div className="flex flex-col items-start gap-3">
-          <table className="w-full max-w-5xl border-collapse rounded-md border border-slate-200 bg-white text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50">
-              <tr>
-                <th scope="col" className={cellClass}>
-                  CR
-                </th>
-                <th scope="col" className={cellClass}>
-                  Title
-                </th>
-                <th scope="col" className={cellClass}>
-                  Status
-                </th>
-                <th scope="col" className={cellClass}>
-                  Environment
-                </th>
-                <th scope="col" className={cellClass}>
-                  Planned start
-                </th>
-                <th scope="col" className={cellClass}>
-                  Requester
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {items.map((cr) => (
-                <tr key={cr.id}>
-                  <td className={cellClass}>
-                    <Link to={`/changes/${cr.id}`} className="underline">
-                      {cr.display_id}
-                    </Link>
-                  </td>
-                  <td className={cellClass}>{cr.title}</td>
-                  <td className={cellClass}>{statusLabel[cr.status]}</td>
-                  <td className={cellClass}>{cr.environment}</td>
-                  <td className={cellClass}>{formatTime(cr.planned_start)}</td>
-                  <td className={cellClass}>{cr.requester_name}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {list.hasNextPage && (
-            <button
-              type="button"
-              className={buttonClass}
-              onClick={() => void list.fetchNextPage()}
-              disabled={list.isFetchingNextPage}
-            >
-              Load more
-            </button>
-          )}
-        </div>
+        <ChangeTable items={items} list={list} />
       )}
     </div>
   );

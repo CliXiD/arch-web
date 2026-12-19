@@ -6,6 +6,7 @@ import { ApiProvider } from "./api/ApiProvider";
 import { AuthProvider } from "./auth/AuthProvider";
 import { RequireAuth } from "./auth/RequireAuth";
 import { type AuthClient, callbackPath } from "./auth/userManager";
+import { ApprovalsPage } from "./changes/ApprovalsPage";
 import { ChangeListPage } from "./changes/ChangeListPage";
 import { ChangeRequestPage } from "./changes/ChangeRequestPage";
 import { NewChangeRequestPage } from "./changes/NewChangeRequestPage";
@@ -35,6 +36,7 @@ function createAppRouter() {
         { path: "changes", element: <ChangeListPage /> },
         { path: "changes/new", element: <NewChangeRequestPage /> },
         { path: "changes/:id", element: <ChangeRequestPage /> },
+        { path: "approvals", element: <ApprovalsPage /> },
         { path: "*", element: <NotFound /> },
       ],
     },
