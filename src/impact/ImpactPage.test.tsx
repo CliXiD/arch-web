@@ -262,6 +262,155 @@ describe("impact page", () => {
     expect(await screen.findByText("The landscape is coming soon.")).toBeInTheDocument();
   });
 
+  describe("CR reference, Export Markdown and Print", () => {
+    const crBox = () => screen.getByRole("textbox", { name: "CR reference" });
+
+    it("fills the CR reference from cr= on open, and typing keeps it in the URL without new history entries", async () => {
+      stubImpact(() => ({ body: ordersApiImpact }));
+      renderAt("/impact/prod/orders-api?cr=CHG-1234%20%26%20more");
+      await screen.findByRole("region", { name: "Impact graph" });
+      expect(crBox()).toHaveValue("CHG-1234 & more");
+      const entries = window.history.length;
+
+      await userEvent.clear(crBox());
+      expect(window.location.search).toBe("");
+      await userEvent.type(crBox(), "CHG-9");
+      expect(new URLSearchParams(window.location.search).get("cr")).toBe("CHG-9");
+      expect(window.location.search).toContain("cr=");
+      expect(window.location.pathname).toBe("/impact/prod/orders-api");
+      expect(window.history.length).toBe(entries);
+    });
+
+    it("keeps cr when the environment changes and on a list link, and never sends it to the API", async () => {
+      const fetchMock = stubImpact(() => ({ body: ordersApiImpact }));
+      renderAt("/impact/prod/orders-api?cr=CHG-1234");
+      await screen.findByRole("region", { name: "Impact graph" });
+
+      const select = screen.getByRole("combobox", { name: "Environment" });
+      await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(3));
+      await userEvent.selectOptions(select, "dev");
+      await waitFor(() => expect(impactUrls(fetchMock).at(-1)!.pathname).toBe("/api/v1/impact/dev/orders-api"));
+      expect(window.location.pathname).toBe("/impact/dev/orders-api");
+      expect(new URLSearchParams(window.location.search).get("cr")).toBe("CHG-1234");
+      expect(crBox()).toHaveValue("CHG-1234");
+
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Environment" }), "prod");
+      const downstream = await screen.findByRole("region", { name: "Downstream (dependencies)" });
+      const ordersDb = within(downstream).getByRole("link", { name: "Orders DB" });
+      expect(ordersDb).toHaveAttribute("href", "/impact/prod/orders-db?cr=CHG-1234");
+      await userEvent.click(ordersDb);
+      await waitFor(() => expect(window.location.pathname).toBe("/impact/prod/orders-db"));
+      expect(new URLSearchParams(window.location.search).get("cr")).toBe("CHG-1234");
+      expect(await screen.findByRole("textbox", { name: "CR reference" })).toHaveValue("CHG-1234");
+
+      const urls = requestedUrls(fetchMock);
+      expect(urls.length).toBeGreaterThan(0);
+      for (const url of urls) expect(url.href).not.toContain("CHG");
+      for (const [input] of fetchMock.mock.calls) {
+        if (input instanceof Request) expect(JSON.stringify([...input.headers])).not.toContain("CHG");
+      }
+      expect(JSON.stringify({ ...localStorage })).not.toContain("CHG");
+      expect(JSON.stringify({ ...sessionStorage })).not.toContain("CHG");
+    });
+
+    it("keeps cr on Show impact from the canvas", async () => {
+      stubImpact(() => ({ body: ordersApiImpact }));
+      renderAt("/impact/prod/orders-api?cr=CHG-1234");
+      const graph = await screen.findByRole("region", { name: "Impact graph" });
+      const node = await within(graph).findByLabelText("Orders DB, downstream, distance 1, criticality Critical");
+      fireEvent.contextMenu(node, { clientX: 120, clientY: 80 });
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Show impact of Orders DB" }));
+
+      await waitFor(() => expect(window.location.pathname).toBe("/impact/prod/orders-db"));
+      expect(new URLSearchParams(window.location.search).get("cr")).toBe("CHG-1234");
+    });
+
+    it("exports the analysis as a Markdown file with the CR reference and the analyst", async () => {
+      stubImpact(() => ({ body: ordersApiImpact }));
+      const createObjectURL = vi.fn<(blob: Blob) => string>(() => "blob:report");
+      const revokeObjectURL = vi.fn();
+      // jsdom has no object URLs.
+      vi.stubGlobal(
+        "URL",
+        class extends URL {
+          static createObjectURL = createObjectURL;
+          static revokeObjectURL = revokeObjectURL;
+        },
+      );
+      const downloads: string[] = [];
+      const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+        downloads.push(this.download);
+      });
+      renderAt("/impact/prod/orders-api?cr=CHG-1234");
+      await screen.findByRole("region", { name: "Impact graph" });
+      // The analyst comes from /me, which the header loads.
+      await screen.findByRole("button", { name: /Editor Local/ });
+
+      await userEvent.click(screen.getByRole("button", { name: "Export Markdown" }));
+      click.mockRestore();
+
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      const blob = createObjectURL.mock.calls[0]![0];
+      expect(blob.type).toBe("text/markdown;charset=utf-8");
+      const text = await blob.text();
+      // Report values are Markdown-escaped: CHG-1234 is written CHG\-1234 and reads CHG-1234.
+      expect(text).toContain("CR reference: CHG\\-1234");
+      expect(text).toContain("Analyst: Editor Local");
+      expect(downloads).toHaveLength(1);
+      expect(downloads[0]).toMatch(/^impact-prod-orders-api-\d{4}-\d{2}-\d{2}\.md$/);
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:report");
+      expect(document.querySelector("a[download]")).toBeNull();
+    });
+
+    it("prints with the header, controls, buttons and graph hidden, and a print-only report header", async () => {
+      stubImpact(() => ({ body: ordersApiImpact }));
+      const print = vi.fn();
+      vi.stubGlobal("print", print);
+      renderAt("/impact/prod/orders-api?cr=CHG-1234");
+      const graph = await screen.findByRole("region", { name: "Impact graph" });
+
+      await userEvent.click(screen.getByRole("button", { name: "Print" }));
+      expect(print).toHaveBeenCalledTimes(1);
+
+      expect(graph).toHaveClass("print:hidden");
+      expect(screen.getByRole("banner")).toHaveClass("print:hidden");
+      expect(crBox().closest(".print\\:hidden")).not.toBeNull();
+      expect(screen.getByRole("combobox", { name: "Environment" }).closest(".print\\:hidden")).not.toBeNull();
+      expect(screen.getByRole("button", { name: "Export Markdown" }).closest(".print\\:hidden")).not.toBeNull();
+      expect(screen.getByRole("button", { name: "Print" }).closest(".print\\:hidden")).not.toBeNull();
+
+      // The on-screen title is hidden in print: the print-only header is the one title there.
+      expect(screen.getByRole("heading", { level: 2, name: "Impact analysis" }).parentElement).toHaveClass("print:hidden");
+      const title = screen.getByRole("heading", { level: 2, name: "Impact analysis: Orders API (orders-api) in prod" });
+      const header = title.closest(".print\\:block")!;
+      expect(header).toHaveClass("hidden");
+      expect(header).toHaveTextContent("CR referenceCHG-1234");
+      expect(header).toHaveTextContent("Edge typesAll");
+      expect(header).toHaveTextContent("Maximum depthUnlimited");
+      expect(header).toHaveTextContent(/Date\d{4}-\d{2}-\d{2} \d{2}:\d{2} \(.+\)/);
+      expect(screen.getByRole("region", { name: "Upstream (impacted)" }).parentElement!.parentElement).toHaveClass(
+        "print:block",
+      );
+    });
+
+    it("shows no Export Markdown or Print while loading or on an error", async () => {
+      let respond: (r: Reply) => void = () => {};
+      stubImpact(() => new Promise<Reply>((resolve) => (respond = resolve)));
+      renderAt("/impact/prod/orders-api?cr=CHG-1234");
+      expect(await screen.findByText("Loading impact…")).toBeInTheDocument();
+      expect(crBox()).toHaveValue("CHG-1234");
+      expect(screen.queryByRole("button", { name: "Export Markdown" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Print" })).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Impact analysis: /)).not.toBeInTheDocument();
+
+      respond({ status: 500, body: { title: "Internal Server Error", status: 500 } });
+      expect(await screen.findByText("Couldn't load the impact analysis")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Export Markdown" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Print" })).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Impact analysis: /)).not.toBeInTheDocument();
+    });
+  });
+
   describe("Show impact", () => {
     const ordersDbNode = "Orders DB, downstream, distance 1, criticality Critical";
     const ordersApiRoot = "Orders API, selected node, criticality Not set";

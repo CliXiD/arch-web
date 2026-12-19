@@ -83,6 +83,18 @@ user menu); any other path shows "The landscape is coming soon.".
     all checked by default; the last checked one can't be unchecked. Depth and edge types are kept
     when the environment changes. With every type checked no `edge_types` is sent; otherwise one
     comma-joined `edge_types` parameter.
+  - CR reference, Export Markdown and Print (`specs/007_impact-analysis.md`,
+    SPEC-impact-analysis-06): the optional "CR reference" field with the controls lives only in the
+    URL as `cr=` (typing replaces the history entry; empty removes it). It is kept when the
+    environment changes, on **Show impact** and on the list links, and is never stored nor sent to
+    the API. Once an analysis has loaded, **Export Markdown** downloads
+    `impact-<env>-<id>-<yyyy-mm-dd>.md`, built in the browser: a title, the metadata (CR reference,
+    date and time with the browser's time zone, analyst from `/me`, environment, node, maximum depth,
+    edge types), then "Upstream (impacted)" and "Downstream (dependencies)" by team, every node with
+    its distance, criticality, `retired` when retired, and path. Values are Markdown-escaped on one
+    line. **Print** opens the browser's print dialog ("Save as PDF" gives the PDF): the app header,
+    the controls, the buttons and the canvas are hidden, a report header repeats the metadata, and
+    the lists take the full width.
   - States: "Loading impact…" while it loads; "Couldn't load the impact analysis" with "Try again"
     on an error; "Node not found" with "Back to home" on a `404` when the page opens; "<id> doesn't
     exist in <env>" with the controls still there on a `404` after changing the environment;

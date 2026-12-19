@@ -34,9 +34,10 @@ const ignoreClick = () => {};
 
 /**
  * The impact as a read-only graph: the root highlighted, upstream left, downstream right.
- * Right-clicking a node opens a menu whose Show impact opens that node's impact in env.
+ * Right-clicking a node opens a menu whose Show impact opens that node's impact in env, keeping the
+ * CR reference cr. Hidden in print: the lists carry the same result.
  */
-export function ImpactCanvas({ impact, env }: { impact: Impact; env: string }) {
+export function ImpactCanvas({ impact, env, cr }: { impact: Impact; env: string; cr: string }) {
   const navigate = useNavigate();
   const flow = useMemo(() => toFlow(impact), [impact]);
   const [laidOut, setLaidOut] = useState<{ flow: Flow; nodes: ImpactFlowNode[] } | null>(null);
@@ -80,7 +81,7 @@ export function ImpactCanvas({ impact, env }: { impact: Impact; env: string }) {
 
   const ready = laidOut?.flow === flow;
   return (
-    <section aria-label="Impact graph" className="h-[32rem] rounded-md border border-slate-200 bg-stone-50">
+    <section aria-label="Impact graph" className="h-[32rem] rounded-md border border-slate-200 bg-stone-50 print:hidden">
       <ReactFlow
         // Always light: the app has no dark theme, and a dark pane would cover the off-white surface.
         forceColorMode="light"
@@ -114,7 +115,7 @@ export function ImpactCanvas({ impact, env }: { impact: Impact; env: string }) {
               onSelect: () => {
                 // The page shows another node: its element is gone or no longer the one chosen.
                 restoreFocus.current = null;
-                void navigate(impactPath(env, menu.node.id));
+                void navigate(impactPath(env, menu.node.id, cr));
               },
             },
           ]}

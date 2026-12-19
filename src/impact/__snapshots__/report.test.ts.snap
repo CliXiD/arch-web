@@ -1,0 +1,30 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`impactReport > builds the report with metadata, then upstream and downstream by team 1`] = `
+"# Impact analysis: Orders API (orders\\-api) in prod
+
+- CR reference: CHG\\-1234
+- Date: 2026-12-19 07:05 (UTC)
+- Analyst: Editor Local
+- Environment: prod
+- Node: Orders API (orders\\-api), criticality Not set
+- Maximum depth: 3
+- Edge types: Calls, Runs on, Stores data in
+
+## Upstream (impacted)
+
+### shop (1)
+
+- Web shop (web\\-shop): distance 1, criticality High, retired, path Web shop → calls → Orders API
+
+## Downstream (dependencies)
+
+### orders (1)
+
+- Orders DB (orders\\-db): distance 1, criticality Critical, path Orders API → stores\\_data\\_in → Orders DB
+
+### platform (1)
+
+- EKS prod (eks\\-prod): distance 1, criticality Not set, path Orders API → runs\\_on → EKS prod
+"
+`;
