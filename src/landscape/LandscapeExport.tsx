@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 
 import { ContextMenu } from "../components/ContextMenu";
 import { downloadBlob } from "../components/download";
-import { buttonClass } from "../components/StatusMessage";
 import { layoutGraph } from "../graph/layout";
 import { toDrawio } from "./export/drawio";
 import { exportFileName } from "./export/fileName";
@@ -13,6 +12,10 @@ import { toSvg } from "./export/svg";
 import { type LandscapeFlow, landscapeLayout, nodeHeight, nodeWidth } from "./flow";
 
 type Format = "svg" | "png" | "mmd" | "drawio";
+
+/** A secondary control like the header row's toggles and select, not a primary action. */
+const exportClass =
+  "rounded-md border border-slate-300 bg-white px-3 py-1 text-sm font-medium text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900";
 
 const formats: { label: string; ext: Format; type: string }[] = [
   { label: "SVG", ext: "svg", type: "image/svg+xml;charset=utf-8" },
@@ -87,7 +90,7 @@ export function LandscapeExport({ input, flow }: { input: ExportInput; flow: Lan
         type="button"
         aria-haspopup="menu"
         aria-expanded={menu !== null}
-        className={buttonClass}
+        className={exportClass}
         onClick={onOpen}
       >
         Export
