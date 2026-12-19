@@ -3,7 +3,19 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
-import { editorMe, fakeAuthClient, stubMe, testConfig, testUser } from "./test/fakeAuth";
+import { editorMe, fakeAuthClient, stubApi, stubMe, testConfig, testUser } from "./test/fakeAuth";
+import { environments } from "./test/impact";
+
+/** Stubs /me and what the landscape page reads, with an empty graph so no canvas is drawn. */
+function stubLandscape() {
+  return stubApi({
+    "/api/v1/me": { body: editorMe },
+    "/api/v1/environments": { body: environments },
+    "/api/v1/types": { body: { node_types: [], edge_types: [] } },
+    "/api/v1/teams": { body: { items: [] } },
+    "/api/v1/graph": (url) => ({ body: { environment: url.searchParams.get("environment"), nodes: [], edges: [] } }),
+  });
+}
 
 function renderAt(path: string, auth: ReturnType<typeof fakeAuthClient>) {
   window.history.replaceState(null, "", path);
@@ -76,7 +88,7 @@ describe("shell", () => {
 
     const banner = await screen.findByRole("banner");
     expect(within(banner).getByRole("heading", { name: "Architecture E2E" })).toBeInTheDocument();
-    expect(screen.getByRole("main")).toHaveTextContent("The landscape is coming soon.");
+    expect(screen.getByRole("main")).toHaveTextContent("Page not found");
 
     const menu = await within(banner).findByRole("button", { name: "Editor Local" });
     expect(menu).toHaveAttribute("aria-expanded", "false");
@@ -95,17 +107,64 @@ describe("shell", () => {
     expect(menu).toHaveFocus();
   });
 
-  it("shows the landscape placeholder inside the shell at /", async () => {
-    stubMe(200, editorMe);
+  it.each(["/", "/landscape?env=prod"])("marks Landscape as the current page in the Main navigation at %s", async (path) => {
+    stubLandscape();
+    renderAt(path, fakeAuthClient(testUser()));
+
+    const banner = await screen.findByRole("banner");
+    const nav = within(banner).getByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("link", { name: "Landscape" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: "Landscape" })).toHaveAttribute("href", "/");
+    expect(await within(screen.getByRole("main")).findByRole("heading", { name: "Landscape" })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/coming\ssoon/i);
+  });
+
+  it("doesn't mark Landscape as current on the impact view", async () => {
+    stubApi({ "/api/v1/me": { body: editorMe } });
+    renderAt("/impact/prod/orders-api", fakeAuthClient(testUser()));
+
+    const nav = within(await screen.findByRole("banner")).getByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("link", { name: "Landscape" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("shows the Main navigation while /me loads", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
     renderAt("/", fakeAuthClient(testUser()));
 
-    expect(await screen.findByRole("banner")).toBeInTheDocument();
-    expect(screen.getByRole("main")).toHaveTextContent("The landscape is coming soon.");
+    const nav = within(await screen.findByRole("banner")).getByRole("navigation", { name: "Main" });
+    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Landscape", "Change requests"]);
+  });
+
+  it("links the product name to /", async () => {
+    stubLandscape();
+    renderAt("/some/route", fakeAuthClient(testUser()));
+
+    const heading = within(await screen.findByRole("banner")).getByRole("heading", { name: "Architecture E2E" });
+    const home = within(heading).getByRole("link", { name: "Architecture E2E" });
+    expect(home).toHaveAttribute("href", "/");
+    await userEvent.click(home);
+    expect(window.location.pathname).toBe("/");
+    expect(await within(screen.getByRole("main")).findByRole("heading", { name: "Landscape" })).toBeInTheDocument();
+  });
+
+  it("shows Page not found on an unknown path, with a link to the landscape", async () => {
+    stubLandscape();
+    renderAt("/some/route", fakeAuthClient(testUser()));
+
+    const main = await screen.findByRole("main");
+    expect(main).toHaveTextContent("Page not found");
+    expect(document.body).not.toHaveTextContent(/coming\ssoon/i);
+    const link = within(main).getByRole("link", { name: "Go to the landscape" });
+    expect(link).toHaveAttribute("href", "/");
+
+    await userEvent.click(link);
+    expect(window.location.pathname).toBe("/");
+    expect(await within(screen.getByRole("main")).findByRole("heading", { name: "Landscape" })).toBeInTheDocument();
   });
 
   it("shows Teams: none when the user has no team", async () => {
     stubMe(200, { ...editorMe, name: "Viewer Local", roles: ["viewer"], teams: [] });
-    renderAt("/", fakeAuthClient(testUser()));
+    renderAt("/some/route", fakeAuthClient(testUser()));
 
     await userEvent.click(await screen.findByRole("button", { name: "Viewer Local" }));
     expect(screen.getByText("Teams: none")).toBeVisible();
@@ -114,7 +173,7 @@ describe("shell", () => {
   it("replaces the page with the no-access message on 403", async () => {
     stubMe(403, { type: "/problems/forbidden", title: "Forbidden", status: 403, detail: "requires role viewer" });
     const auth = fakeAuthClient(testUser());
-    renderAt("/", auth);
+    renderAt("/some/route", auth);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("You don't have access to Architecture E2E; ask an admin");
     expect(screen.queryByRole("banner")).not.toBeInTheDocument();
@@ -124,7 +183,7 @@ describe("shell", () => {
 
   it("shows Couldn't load your profile on other errors, and Try again refetches", async () => {
     const fetchMock = stubMe(500, { title: "Internal Server Error", status: 500 });
-    renderAt("/", fakeAuthClient(testUser()));
+    renderAt("/some/route", fakeAuthClient(testUser()));
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Couldn't load your profile");
@@ -140,7 +199,7 @@ describe("shell", () => {
       status: 503,
       detail: "signing keys are not available yet; try again",
     });
-    renderAt("/", fakeAuthClient(testUser()));
+    renderAt("/some/route", fakeAuthClient(testUser()));
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Sign-in is unavailable, try again");
@@ -155,7 +214,7 @@ describe("shell", () => {
 
   it("shows Couldn't load your profile on a 503 of another type", async () => {
     stubMe(503, { type: "about:blank", title: "Service Unavailable", status: 503 });
-    renderAt("/", fakeAuthClient(testUser()));
+    renderAt("/some/route", fakeAuthClient(testUser()));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load your profile");
   });
@@ -230,7 +289,7 @@ describe("session", () => {
     sessionStorage.setItem("arch.reauth.at", String(Date.now() - 10_000));
     stubMe(401, unauthorized);
     const auth = fakeAuthClient(testUser());
-    renderAt("/", auth);
+    renderAt("/some/route", auth);
 
     await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(auth.client.signoutRedirect).toHaveBeenCalledWith({ id_token_hint: "test-id-token" }));
@@ -243,7 +302,7 @@ describe("session", () => {
     stubMe(401, unauthorized);
     const auth = fakeAuthClient(testUser());
     auth.client.signinRedirect.mockRejectedValueOnce(new Error("Failed to fetch metadata"));
-    renderAt("/", auth);
+    renderAt("/some/route", auth);
 
     await userEvent.click(await screen.findByRole("button", { name: "Sign in again" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Sign-in is unavailable, try again");
@@ -265,7 +324,7 @@ describe("session", () => {
   it("Sign out calls signoutRedirect with the id token and removes the user", async () => {
     stubMe(200, editorMe);
     const auth = fakeAuthClient(testUser());
-    renderAt("/", auth);
+    renderAt("/some/route", auth);
 
     await userEvent.click(await screen.findByRole("button", { name: "Editor Local" }));
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
