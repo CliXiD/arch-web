@@ -41,10 +41,16 @@ export function toSvg({ graph, hiddenLinks, labels, highlight }: ExportInput, po
   const ids = nodeIndexes(graph);
   const at = (id: string) => positions.get(id) ?? { x: 0, y: 0 };
   const corners = graph.nodes.map((n) => at(n.id));
-  const minX = Math.min(...corners.map((p) => p.x));
-  const minY = Math.min(...corners.map((p) => p.y));
-  const width = Math.ceil(Math.max(...corners.map((p) => p.x)) - minX + nodeWidth + 2 * margin);
-  const height = Math.ceil(Math.max(...corners.map((p) => p.y)) - minY + nodeHeight + 2 * margin);
+  // A loop, not Math.min(...): no argument per node, however large the graph.
+  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const p of corners) {
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x);
+    maxY = Math.max(maxY, p.y);
+  }
+  const width = Math.ceil(maxX - minX + nodeWidth + 2 * margin);
+  const height = Math.ceil(maxY - minY + nodeHeight + 2 * margin);
   // Every position shifted so the leftmost and topmost node sits at the margin.
   const place = (id: string) => {
     const p = at(id);
