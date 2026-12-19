@@ -29,8 +29,11 @@ export function optionLabel(name: string, value: string | number): string {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const numberOrUndefined = (v: unknown) => (typeof v === "number" ? v : undefined);
 
-/** The fields of a type's attributes_schema, sorted by property name; other shapes are left out. */
-export function attributeFields(type: NodeType | undefined): AttributeField[] {
+/**
+ * The fields of a node or edge type's attributes_schema, sorted by property name; other shapes are
+ * left out.
+ */
+export function attributeFields(type: Pick<NodeType, "attributes_schema"> | undefined): AttributeField[] {
   const schema = type?.attributes_schema ?? {};
   const properties = isRecord(schema.properties) ? schema.properties : {};
   const required = Array.isArray(schema.required) ? schema.required : [];
@@ -76,4 +79,39 @@ export function attributesBody(fields: AttributeField[], values: Record<string, 
     }
   }
   return out;
+}
+
+/** True when an attribute's value has its field's shape, so the field can show and send it. */
+export function fits(field: AttributeField, value: unknown): boolean {
+  switch (field.kind) {
+    case "string":
+      return typeof value === "string" && (!field.options || field.options.includes(value));
+    case "number":
+      return typeof value === "number" && (!field.options || field.options.includes(value));
+    case "boolean":
+      return typeof value === "boolean";
+    case "array":
+      return Array.isArray(value) && value.every((v) => typeof v === "string");
+  }
+}
+
+/** The form values of a node's or an edge's attributes that fit their fields; numbers as their text. */
+export function attributeValues(fields: AttributeField[], attributes: Record<string, unknown>): Record<string, AttributeValue> {
+  const out: Record<string, AttributeValue> = {};
+  for (const f of fields) {
+    const v = attributes[f.name];
+    if (fits(f, v)) out[f.name] = typeof v === "number" ? String(v) : (v as AttributeValue);
+  }
+  return out;
+}
+
+/** A node's or an edge's attributes the form doesn't render: no field, or a value that doesn't fit it. */
+export function unrenderedAttributes(fields: AttributeField[], attributes: Record<string, unknown>): Record<string, unknown> {
+  const byName = new Map(fields.map((f) => [f.name, f]));
+  return Object.fromEntries(
+    Object.entries(attributes).filter(([name, v]) => {
+      const f = byName.get(name);
+      return !f || !fits(f, v);
+    }),
+  );
 }
