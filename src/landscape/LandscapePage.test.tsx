@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../App";
-import { adminMe, viewerMe } from "../test/changes";
+import { adminMe, ordersEditorMe, shopEditorMe, viewerMe } from "../test/changes";
 import { editorMe, fakeAuthClient, type Reply, requestedUrls, stubApi, testConfig, testUser } from "../test/fakeAuth";
 import { environments } from "../test/impact";
 import { devGraph, landscapeTypes, layeredGraph, teams } from "../test/landscape";
@@ -1313,5 +1313,75 @@ describe("landscape export", () => {
     expect(text).toContain('n3["Orders DB"]');
     expect(text).toContain("class n3 highlight");
     delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+});
+
+describe("landscape node details Edit", () => {
+  it.each([
+    ["an editor of the owner team", ordersEditorMe],
+    ["an admin", adminMe],
+  ])("shows %s Edit <name> to the node's edit page", async (_who, me) => {
+    stubLandscape(() => ({ body: devGraph }), me);
+    renderAt("/landscape?env=dev");
+
+    fireEvent.click(await canvasNode("Orders API"));
+    const dialog = await screen.findByRole("dialog", { name: "Orders API" });
+    expect(await within(dialog).findByRole("link", { name: "Edit Orders API" })).toHaveAttribute(
+      "href",
+      "/nodes/dev/orders-api/edit",
+    );
+    expect(within(dialog).getAllByRole("link").map((l) => l.textContent)).toEqual(["Focus", "Impact", "Edit"]);
+    expect(within(dialog).queryByText(/Owned by/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: /Delete/ })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a viewer", viewerMe],
+    ["an editor of another team", shopEditorMe],
+  ])("shows %s Owned by <team> and no Edit", async (_who, me) => {
+    stubLandscape(() => ({ body: devGraph }), me);
+    renderAt("/landscape?env=dev");
+
+    expect(await screen.findByText(me.name)).toBeInTheDocument();
+    fireEvent.click(await canvasNode("Orders API"));
+    const dialog = await screen.findByRole("dialog", { name: "Orders API" });
+    // /teams lacks orders, so its id shows.
+    expect(within(dialog).getByText("Owned by orders")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("link", { name: /^Edit/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the owner team's name in Owned by once /teams knows it", async () => {
+    stubLandscape(() => ({ body: devGraph }), viewerMe);
+    renderAt("/landscape?env=dev");
+
+    fireEvent.click(await canvasNode("Web shop"));
+    const dialog = await screen.findByRole("dialog", { name: "Web shop" });
+    expect(within(dialog).getByText("Owned by Shop team")).toBeInTheDocument();
+  });
+});
+
+describe("landscape deleted status", () => {
+  it("shows <name> was deleted from the router state only, and drops it on the next navigation", async () => {
+    const user = userEvent.setup();
+    stubLandscape(() => ({ body: devGraph }));
+    // As navigate("/?env=dev", { state: { deleted } }) leaves it.
+    window.history.replaceState({ usr: { deleted: ordersApi.name }, key: "deleted", idx: 0 }, "", "/?env=dev");
+    render(<App config={testConfig} authClient={fakeAuthClient(testUser()).client} />);
+
+    expect(await screen.findByText("Orders API was deleted")).toHaveAttribute("role", "status");
+    expect(window.location.search).toBe("?env=dev");
+
+    await screen.findByRole("region", { name: "Landscape graph" });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Environment" }), "uat");
+    expect(window.location.search).toBe("?env=uat");
+    expect(screen.queryByText("Orders API was deleted")).not.toBeInTheDocument();
+  });
+
+  it("shows no deleted status without router state", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/?env=dev");
+
+    expect(await screen.findByRole("region", { name: "Landscape graph" })).toBeInTheDocument();
+    expect(screen.queryByText(/was deleted/)).not.toBeInTheDocument();
   });
 });
