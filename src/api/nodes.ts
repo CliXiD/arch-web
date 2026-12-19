@@ -1,4 +1,12 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useInfiniteQuery,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type UseQueryResult,
+} from "@tanstack/react-query";
 
 import { useApi } from "./client";
 import { ApiError } from "./me";
@@ -13,6 +21,8 @@ export type NodePatch = components["schemas"]["NodePatch"];
 /** A node and the nodes and edges within 1 to 3 hops of it. [SPEC-app-focus-view-01] */
 export type Neighbourhood = components["schemas"]["Neighbourhood"];
 export type NeighbourhoodNode = components["schemas"]["NeighbourhoodNode"];
+export type EdgeCreate = components["schemas"]["EdgeCreate"];
+export type EdgePatch = components["schemas"]["EdgePatch"];
 
 /** The ApiError of a failed response: its status and problem type, never the body. */
 function apiError(response: Response, error: unknown): ApiError {
@@ -40,10 +50,10 @@ export function problemError(response: Response, error: unknown): ApiError {
   );
 }
 
-/** The If-Match of a node's version: quoted, as arch-api writes the ETag. [SPEC-editing-history-05] */
+/** The If-Match of a node's or an edge's version: quoted, as arch-api writes the ETag. [SPEC-editing-history-05] */
 const ifMatch = (version: number) => `"${version}"`;
 
-/** True for a write's 412: someone else changed the node since its version was loaded. [SPEC-editing-history-05] */
+/** True for a write's 412: someone else changed the node or edge since its version was loaded. [SPEC-editing-history-05] */
 export function isStale(error: unknown): boolean {
   return error instanceof ApiError && error.status === 412;
 }
@@ -210,5 +220,105 @@ export function useDeleteNode() {
       void queryClient.invalidateQueries({ queryKey: ["edges", env] });
       void queryClient.invalidateQueries({ queryKey: ["history", env, id] });
     },
+  });
+}
+
+/** The edge search's merged results: at most 20 nodes of the kinds, by name then id. */
+export type EdgeTargetSearch = { data: Node[] | undefined; isPending: boolean; isError: boolean };
+
+function mergeTargets(results: UseQueryResult<Node[]>[]): EdgeTargetSearch {
+  if (results.some((r) => r.isError)) return { data: undefined, isPending: false, isError: true };
+  if (results.some((r) => r.isPending)) return { data: undefined, isPending: true, isError: false };
+  const byId = new Map<string, Node>();
+  for (const r of results) for (const n of r.data ?? []) if (!byId.has(n.id)) byId.set(n.id, n);
+  const data = [...byId.values()]
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    .slice(0, 20);
+  return { data, isPending: false, isError: false };
+}
+
+/**
+ * GET /api/v1/nodes?environment=&kind=&q=&limit=20 once per kind: the nodes an edge of the
+ * environment may point to, merged, without duplicates or other kinds. It runs only for a non-empty
+ * q and kinds. [SPEC-model-04], [SPEC-model-07]
+ */
+export function useEdgeTargetSearch(environment: string, kinds: Node["kind"][], q: string): EdgeTargetSearch {
+  const api = useApi();
+  const enabled = q.trim() !== "" && kinds.length > 0;
+  return useQueries({
+    queries: kinds.map((kind) => ({
+      queryKey: ["nodes", "search", environment, kind, q],
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const { data, error, response } = await api.GET("/api/v1/nodes", {
+          params: { query: { environment, kind, q, limit: 20 } },
+          signal,
+        });
+        if (!data) throw apiError(response, error);
+        return data.items.filter((n) => n.environment === environment && kinds.includes(n.kind));
+      },
+      enabled,
+      retry: false,
+    })),
+    combine: mergeTargets,
+  });
+}
+
+/**
+ * Refreshes what an edge write in env changes: both edge lists of either end, the landscape graph,
+ * the focus graphs and the History tabs.
+ */
+function invalidateEdgeWrite(queryClient: QueryClient, env: string) {
+  void queryClient.invalidateQueries({ queryKey: ["edges", env] });
+  void queryClient.invalidateQueries({ queryKey: ["graph", env] });
+  void queryClient.invalidateQueries({ queryKey: ["nodes", "neighbourhood", env] });
+  void queryClient.invalidateQueries({ queryKey: ["history", env] });
+}
+
+/** POST /api/v1/edges: creates an edge. [SPEC-editing-history-03] */
+export function useCreateEdge() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: EdgeCreate) => {
+      const { data, error, response } = await api.POST("/api/v1/edges", { body });
+      if (!data) throw problemError(response, error);
+      return data;
+    },
+    onSuccess: (edge) => invalidateEdgeWrite(queryClient, edge.environment),
+  });
+}
+
+/**
+ * PATCH /api/v1/edges/{uid} with If-Match of the version the edit started from; the body's
+ * attributes replace every attribute. [SPEC-editing-history-03], [SPEC-editing-history-05]
+ */
+export function useUpdateEdge() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ uid, version, body }: { env: string; uid: string; version: number; body: EdgePatch }) => {
+      const { data, error, response } = await api.PATCH("/api/v1/edges/{uid}", {
+        params: { path: { uid }, header: { "If-Match": ifMatch(version) } },
+        body,
+      });
+      if (!data) throw problemError(response, error);
+      return data;
+    },
+    onSuccess: (_, { env }) => invalidateEdgeWrite(queryClient, env),
+  });
+}
+
+/** DELETE /api/v1/edges/{uid} with If-Match of the version shown. [SPEC-editing-history-03], -05 */
+export function useDeleteEdge() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ uid, version }: { env: string; uid: string; version: number }) => {
+      const { error, response } = await api.DELETE("/api/v1/edges/{uid}", {
+        params: { path: { uid }, header: { "If-Match": ifMatch(version) } },
+      });
+      if (!response.ok) throw problemError(response, error);
+    },
+    onSuccess: (_, { env }) => invalidateEdgeWrite(queryClient, env),
   });
 }
