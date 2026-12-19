@@ -15,7 +15,8 @@ slice adds the approvals panel and decision forms on `/changes/:id`, and `/appro
 node slice adds `/nodes/new`, a form to create a node, and the landscape's Add node links. The edit
 slice adds `/nodes/:env/:id/edit`, the same form for an existing node, and Edit, Delete and
 "Owned by <team>" on the node page and the landscape's side panel. The admin slice adds the Admin
-entry, the admin-only `/admin` area and its Teams page at `/admin/teams`.
+entry, the admin-only `/admin` area and its Teams page at `/admin/teams`, and its Environments page
+at `/admin/environments`.
 
 ## Prerequisites
 
@@ -440,7 +441,7 @@ to `/`.
   "You need the admin role" on every `/admin` path, known or not: no admin content and no
   sub-navigation. This hides pages and nothing more: it is not access control, the API checks the
   role. For admins, an "Admin" sub-navigation (styled like the Main navigation, `aria-current="page"`
-  on the current entry) lists Teams; `/admin` redirects to `/admin/teams`, and an unknown admin path
+  on the current entry) lists Teams and Environments; `/admin` redirects to `/admin/teams`, and an unknown admin path
   shows "Page not found".
 - **`/admin/teams`** (SPEC-admin-04): "Teams", with the explanation "Team ids must match the
   Keycloak group names; a user's `teams` claim only grants rights on teams that exist here.", and a
@@ -463,6 +464,31 @@ to `/`.
     "Delete team" (sends `DELETE /api/v1/teams/{id}`) and "Keep it" (sends nothing). A
     `409 /problems/in-use` shows "<name> still owns <count> nodes", a `404` just refreshes the
     list, anything else shows "Couldn't delete the team".
+- **`/admin/environments`** (SPEC-admin-05): "Environments", with the note "The first environment
+  is the default on the landscape.", and a table of every environment in its configured order
+  (`GET /api/v1/environments`, by sort) with Id, Name and Order (the 1-based position in the list,
+  not the raw sort). States: "Loading environments…"; "Couldn't load environments" with "Try
+  again"; "No environments yet". After each write, failed or not, the environments list refreshes,
+  so the landscape's environment picker and its default follow without a reload. Reorder isn't
+  available yet.
+  - "Add an environment": Id (checked as typed against the node id rule) and Name ("Enter a name"
+    when empty); an invalid field sends nothing. "Create environment" (disabled while saving) sends
+    `POST /api/v1/environments` with the id, the name and a `sort` one past the highest loaded (`1`
+    for an empty list), so the new environment goes last, and clears the form. A
+    `409 /problems/conflict` shows "An environment with id <id> already exists" at Id when the
+    refreshed list has that id, and "Couldn't add the environment" otherwise (the sort was taken
+    meanwhile); a `422` shows its messages under their fields, anything else "Couldn't add the
+    environment". The form also shows when there are no environments.
+  - "Rename <name>" turns the name into a "Name of <id>" input with "Save" and "Cancel"; the id is
+    never editable. An empty name shows "Enter a name", an unchanged one just closes the editor,
+    Escape or Cancel closes it without sending and returns focus to Rename. Save sends
+    `PATCH /api/v1/environments/{id}` with the name only; a `404` shows "Environment <id> no longer
+    exists", a `422` the field's message, anything else "Couldn't rename the environment".
+  - "Delete <name>" is always enabled (the list has no node count). It asks in the row "Delete
+    environment <name>?" with "Delete environment" (sends `DELETE /api/v1/environments/{id}`) and
+    "Keep it" (sends nothing; Escape too). A `409 /problems/in-use` shows "<name> still holds
+    <count> nodes; it can only be deleted when empty" ("1 node" for one), a `404` just refreshes
+    the list, anything else shows "Couldn't delete the environment".
 
 ## Configuration
 

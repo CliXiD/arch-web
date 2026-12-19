@@ -5,6 +5,7 @@ import { App } from "../App";
 import { adminTeams } from "../test/admin";
 import { adminMe, viewerMe } from "../test/changes";
 import { editorMe, fakeAuthClient, type Reply, stubApi, testConfig, testUser } from "../test/fakeAuth";
+import { environments } from "../test/impact";
 
 function renderAt(path: string) {
   window.history.replaceState(null, "", path);
@@ -12,11 +13,11 @@ function renderAt(path: string) {
 }
 
 function stubAdmin(me: Reply) {
-  return stubApi({ "/api/v1/me": me, "/api/v1/teams": { body: adminTeams } });
+  return stubApi({ "/api/v1/me": me, "/api/v1/teams": { body: adminTeams }, "/api/v1/environments": { body: environments } });
 }
 
 describe("admin area", () => {
-  it("shows an admin the Admin link, current on /admin/teams, and the Admin navigation with Teams", async () => {
+  it("shows an admin the Admin link, current on /admin/teams, and the Admin navigation with Teams and Environments", async () => {
     stubAdmin({ body: adminMe });
     renderAt("/admin/teams");
 
@@ -27,10 +28,42 @@ describe("admin area", () => {
 
     const sub = await screen.findByRole("navigation", { name: "Admin" });
     const links = within(sub).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual(["Teams"]);
+    expect(links.map((l) => l.textContent)).toEqual(["Teams", "Environments"]);
     expect(links[0]).toHaveAttribute("href", "/admin/teams");
     expect(links[0]).toHaveAttribute("aria-current", "page");
+    expect(links[1]).toHaveAttribute("href", "/admin/environments");
+    expect(links[1]).not.toHaveAttribute("aria-current");
     expect(await screen.findByRole("heading", { name: "Teams" })).toBeInTheDocument();
+  });
+
+  it("marks Environments current on /admin/environments, with the Admin link still current", async () => {
+    stubAdmin({ body: adminMe });
+    renderAt("/admin/environments");
+
+    const main = within(await screen.findByRole("banner")).getByRole("navigation", { name: "Main" });
+    expect(await within(main).findByRole("link", { name: "Admin" })).toHaveAttribute("aria-current", "page");
+    const sub = await screen.findByRole("navigation", { name: "Admin" });
+    expect(within(sub).getByRole("link", { name: "Environments" })).toHaveAttribute("aria-current", "page");
+    expect(within(sub).getByRole("link", { name: "Teams" })).not.toHaveAttribute("aria-current");
+    expect(await screen.findByRole("heading", { name: "Environments" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["an editor", editorMe],
+    ["a viewer", viewerMe],
+  ])("shows %s only the guard message on /admin/environments, and writes nothing", async (_, me) => {
+    const fetchMock = stubAdmin({ body: me });
+    renderAt("/admin/environments");
+
+    expect(await screen.findByText("You need the admin role")).toHaveAttribute("role", "alert");
+    expect(screen.queryByRole("navigation", { name: "Admin" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Environments" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    const writes = fetchMock.mock.calls.filter(([input]) => {
+      const request = input instanceof Request ? input : new Request(String(input));
+      return request.method !== "GET" && new URL(request.url).pathname.startsWith("/api/v1/environments");
+    });
+    expect(writes).toEqual([]);
   });
 
   it.each([
