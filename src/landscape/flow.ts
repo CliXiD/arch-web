@@ -11,6 +11,8 @@ export type LandscapeNodeData = {
   typeLabel: string;
   /** The owner team's name from /teams, or its id while that is unknown. */
   ownerLabel: string;
+  /** Links to nodes the layer hides, when there are any. [SPEC-landscape-view-06] */
+  hiddenLinks?: number;
 };
 
 export type LandscapeFlowNode = Node<LandscapeNodeData, "landscape">;
@@ -63,18 +65,28 @@ export function edgeLabel(edge: GraphEdge): string | undefined {
   return parts.length > 0 ? parts.join(":") : undefined;
 }
 
+/** "<n> hidden link(s)": a node's hidden-link badge title and its label's suffix. */
+export function hiddenLinksText(count: number): string {
+  return `${count} hidden ${count === 1 ? "link" : "links"}`;
+}
+
 /**
  * Maps an environment's graph to React Flow nodes and edges: every node and every edge. Nodes start
- * on a grid, so the canvas is readable before the ELK layout replaces the positions.
+ * on a grid, so the canvas is readable before the ELK layout replaces the positions. A node with a
+ * count in hiddenLinks above 0 carries it and is announced with `, <n> hidden link(s)`.
+ * [SPEC-landscape-view-06]
  */
 export function toLandscapeFlow(
   graph: Graph,
   { typeNames, teamNames }: { typeNames: Map<string, string>; teamNames: Map<string, string> },
+  hiddenLinks?: Map<string, number>,
 ): LandscapeFlow {
   const columns = Math.max(1, Math.ceil(Math.sqrt(graph.nodes.length)));
   const nodes: LandscapeFlowNode[] = graph.nodes.map((n, i) => {
     const typeLabel = typeNames.get(n.type) ?? n.type;
     const ownerLabel = teamNames.get(n.owner) ?? n.owner;
+    const hidden = hiddenLinks?.get(n.id) ?? 0;
+    const label = `${n.name}, ${n.kind} ${typeLabel}, owner ${ownerLabel}`;
     return {
       id: n.id,
       type: "landscape",
@@ -83,9 +95,9 @@ export function toLandscapeFlow(
       // is never measured, and fitView and the culling still need its bounds.
       initialWidth: nodeWidth,
       initialHeight: nodeHeight,
-      data: { kind: n.kind, name: n.name, typeLabel, ownerLabel },
+      data: { kind: n.kind, name: n.name, typeLabel, ownerLabel, ...(hidden > 0 && { hiddenLinks: hidden }) },
       className: nodeClass,
-      ariaLabel: `${n.name}, ${n.kind} ${typeLabel}, owner ${ownerLabel}`,
+      ariaLabel: hidden > 0 ? `${label}, ${hiddenLinksText(hidden)}` : label,
     };
   });
 

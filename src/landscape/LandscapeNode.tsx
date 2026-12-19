@@ -1,7 +1,10 @@
 import { Handle, type NodeProps, Position } from "@xyflow/react";
 import { createContext, type ReactNode, useContext } from "react";
 
-import type { Kind, LandscapeFlowNode } from "./flow";
+import { hiddenLinksText, type Kind, type LandscapeFlowNode } from "./flow";
+
+const badgeClass =
+  "absolute -top-2.5 -right-2.5 rounded-full border border-white bg-slate-700 px-1.5 text-xs font-semibold text-white";
 
 /** Whether the canvas shows labels at the current node count and zoom (see showLabels). */
 export const LabelsContext = createContext(true);
@@ -61,7 +64,11 @@ function KindIcon({ kind }: { kind: Kind }) {
   );
 }
 
-/** A landscape node: its kind's icon, name, type and owner; only the icon when labels are hidden. */
+/**
+ * A landscape node: its kind's icon, name, type and owner; only the icon when labels are hidden. A node
+ * with links the layer hides shows their count as a +<n> badge in its corner, in both states; the node's
+ * label already announces it, so the badge is hidden from assistive technology. [SPEC-landscape-view-06]
+ */
 export function LandscapeNode({ data }: NodeProps<LandscapeFlowNode>) {
   const labels = useContext(LabelsContext);
   return (
@@ -76,6 +83,15 @@ export function LandscapeNode({ data }: NodeProps<LandscapeFlowNode>) {
           <span className="truncate text-xs text-slate-600">{data.typeLabel}</span>
           <span className="truncate text-xs text-slate-600">{data.ownerLabel}</span>
         </div>
+      )}
+      {data.hiddenLinks !== undefined && (
+        <span
+          aria-hidden="true"
+          title={hiddenLinksText(data.hiddenLinks)}
+          className={badgeClass}
+        >
+          +{data.hiddenLinks}
+        </span>
       )}
       <Handle type="source" position={Position.Right} isConnectable={false} />
     </div>
