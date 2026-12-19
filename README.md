@@ -67,7 +67,22 @@ to `/`.
   (type and team names from `GET /api/v1/types` and `GET /api/v1/teams`, their ids until those
   answer), and is announced as `<name>, <kind> <type>, owner <owner>`. Each seeded edge type has its
   own stroke (solid, dashed, dotted or wider) and an arrowhead; a `calls` edge is labelled
-  `<protocol>:<port>`. Pan and zoom only: clicking a node does nothing yet.
+  `<protocol>:<port>`.
+  - Node details (SPEC-landscape-view-05): clicking a node, or Tab to it and Enter, opens a side
+    panel beside the canvas (a non-modal dialog named by the node) with its Id, Kind, Type, Owner
+    and Tags ("None" when it has none), a "Focus" link to `/nodes/<env>/<id>` and an "Impact" link
+    to `/impact/<env>/<id>`. Focus moves to its "Close details" button; Close, or Escape inside the
+    panel, closes it and gives focus back to the node (or the canvas, when the node is no longer
+    rendered). Clicking another node shows that one instead. Double-clicking a node opens
+    `/nodes/<env>/<id>`. Until the focus view exists, that path shows "Page not found". The panel
+    closes when the environment or the view changes. Tab reaches only the nodes rendered on screen;
+    the list is the complete keyboard alternative. Double-click doesn't zoom the canvas.
+  - Graph / List (SPEC-landscape-view-08): the "View" toggle next to the Environment selector sets
+    `?view=list` (Graph removes it; both keep `env`, each a new history entry; any other value means
+    Graph). The list shows the same graph as two tables in the API's order: Nodes (Name, Id, Kind,
+    Type, Owner, Tags; the name opens the same panel, and focus returns to it) and Edges (Type,
+    From, To, Attributes, where a `calls` edge shows `<protocol>:<port>`). The states below are the
+    same in both views.
   - Environment: the `env` parameter, or the first environment when it is missing (the URL is left
     as it is). Choosing another sets `?env=` as a new history entry.
   - Scale (NFR-005): beyond 500 nodes, names, types, owners and edge labels show only from zoom 0.6;
