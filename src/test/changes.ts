@@ -1,4 +1,4 @@
-import type { ChangeRequest, ChangeRequestDetail, CRSnapshot, Node } from "../api/changes";
+import type { ChangeRequest, ChangeRequestDetail, CRSnapshot, Node, RequiredApproval } from "../api/changes";
 import type { Criticality, Lifecycle } from "../api/impact";
 import { editorMe } from "./fakeAuth";
 
@@ -17,6 +17,19 @@ export const ordersEditorMe = { ...editorMe, subject: "orders-sub", name: "Order
 export const unrelatedEditorMe = editorMe;
 export const adminMe = { ...editorMe, subject: "admin-sub", name: "Admin", roles: ["viewer", "editor", "admin"], teams: [] };
 export const viewerMe = { ...editorMe, subject: "viewer-sub", name: "Viewer", roles: ["viewer"], teams: [] };
+/** An editor of shop, an impacted team in the approval fixtures. */
+export const shopEditorMe = { ...editorMe, subject: "shop-sub", name: "Shop Editor", teams: ["shop"] };
+/** A viewer with the cab role. */
+export const cabMe = { ...editorMe, subject: "cab-sub", name: "CAB member", roles: ["viewer", "cab"], teams: [] };
+/** A service account of shop with every role. */
+export const serviceMe = {
+  ...editorMe,
+  subject: "arch-ci-shop",
+  name: "arch-ci-shop",
+  roles: ["viewer", "editor", "admin", "cab"],
+  teams: ["shop"],
+  actor_kind: "service",
+};
 
 export const draftCR: ChangeRequestDetail = {
   id: 7,
@@ -41,6 +54,8 @@ export const draftCR: ChangeRequestDetail = {
   submitted_at: null,
   version: 1,
   snapshot: null,
+  required_approvals: [],
+  conditions: [],
 };
 
 /**
@@ -69,12 +84,25 @@ export const snapshot: CRSnapshot = {
   model_changed_since: false,
 };
 
+/** An approver that has not decided: the CAB, or team. */
+export const pendingApproval = (team?: string): RequiredApproval => ({
+  as: team === undefined ? "cab" : "team",
+  ...(team === undefined ? {} : { team }),
+  status: "pending",
+  decided_by: null,
+  decided_by_name: null,
+  decided_at: null,
+  conditions: [],
+  reason: null,
+});
+
 export const submittedCR: ChangeRequestDetail = {
   ...draftCR,
   status: "submitted",
   submitted_at: snapshot.taken_at,
   version: 2,
   snapshot,
+  required_approvals: [pendingApproval(), pendingApproval("orders")],
 };
 
 /** The current orders-api node: owned by orders. */
@@ -94,10 +122,12 @@ export const ordersApiNode: Node = {
   version: 1,
 };
 
-/** cr as the list returns it: without the snapshot. */
-const listItem = (cr: ChangeRequestDetail, changes: Partial<ChangeRequest>): ChangeRequest => {
+/** cr as the list returns it: without the snapshot and approvals. */
+export const listItem = (cr: ChangeRequestDetail, changes: Partial<ChangeRequest>): ChangeRequest => {
   const item: Partial<ChangeRequestDetail> = { ...cr, ...changes };
   delete item.snapshot;
+  delete item.required_approvals;
+  delete item.conditions;
   return item as ChangeRequest;
 };
 

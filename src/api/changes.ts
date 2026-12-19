@@ -14,6 +14,14 @@ export type CRStatus = ChangeRequest["status"];
 /** The moves POST /change-requests/{id}/transitions accepts: submit, withdraw and cancel. */
 export type CRTransition = components["schemas"]["ChangeRequestTransition"]["to"];
 export type Node = components["schemas"]["Node"];
+/** A required approver of a submitted CR with its current decision. [SPEC-change-management-07] */
+export type RequiredApproval = components["schemas"]["RequiredApproval"];
+export type ApprovalStatus = RequiredApproval["status"];
+/** A condition of a current decision, with who set it. [SPEC-change-management-10] */
+export type CRCondition = components["schemas"]["CRCondition"];
+/** The body of POST /change-requests/{id}/decisions. [SPEC-change-management-08] */
+export type ChangeRequestDecision = components["schemas"]["ChangeRequestDecision"];
+export type Decision = ChangeRequestDecision["decision"];
 
 /** Every status, in the order of [SPEC-change-management-02]. */
 export const crStatuses: CRStatus[] = [
@@ -97,6 +105,29 @@ export function useChangeRequest(id: number, enabled = true) {
       return { cr: data, etag: response.headers.get("ETag") ?? "" };
     },
     enabled,
+    retry: false,
+  });
+}
+
+/**
+ * GET /api/v1/change-requests?awaiting=me: pages of the submitted CRs waiting for the user's
+ * decision, as the CAB or as one of their teams. Under the list key, so every write refreshes it.
+ * [SPEC-change-management-11]
+ */
+export function useAwaitingChangeRequests() {
+  const api = useApi();
+  return useInfiniteQuery({
+    queryKey: [...crKey, "list", { awaiting: "me" }],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) => {
+      const { data, error, response } = await api.GET("/api/v1/change-requests", {
+        params: { query: { awaiting: "me", cursor: pageParam } },
+        signal,
+      });
+      if (!data) throw apiError(response, error);
+      return data;
+    },
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
     retry: false,
   });
 }
@@ -205,6 +236,23 @@ export function useTransitionChangeRequest(id: number) {
       const { data, error, response } = await api.POST("/api/v1/change-requests/{id}/transitions", {
         params: { path: { id }, header: { "If-Match": etag } },
         body: { to },
+      });
+      if (!data) throw apiError(response, error);
+      return { cr: data, etag: response.headers.get("ETag") ?? "" };
+    },
+    onSuccess: store,
+  });
+}
+
+/** POST /api/v1/change-requests/{id}/decisions: a decision for the CAB or a team (no If-Match). */
+export function useDecideChangeRequest(id: number) {
+  const api = useApi();
+  const store = useStoreChangeRequest();
+  return useMutation({
+    mutationFn: async (body: ChangeRequestDecision): Promise<ChangeRequestState> => {
+      const { data, error, response } = await api.POST("/api/v1/change-requests/{id}/decisions", {
+        params: { path: { id } },
+        body,
       });
       if (!data) throw apiError(response, error);
       return { cr: data, etag: response.headers.get("ETag") ?? "" };
