@@ -555,3 +555,310 @@ describe("landscape list view", () => {
     expect(await screen.findByRole("table", { name: "Nodes" })).toBeInTheDocument();
   });
 });
+
+const searchBox = () => screen.getByRole("combobox", { name: "Search nodes" });
+const results = () => screen.getByRole("listbox", { name: "Search results" });
+const optionNames = () =>
+  within(results())
+    .getAllByRole("option")
+    .map((o) => o.textContent);
+const query = () => new URLSearchParams(window.location.search);
+
+describe("landscape search", () => {
+  it("lists the nodes whose name or id contains the query, case-insensitively", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev");
+    await screen.findByRole("region", { name: "Landscape graph" });
+
+    await userEvent.type(searchBox(), "orders");
+    expect(searchBox()).toHaveAttribute("aria-expanded", "true");
+    expect(optionNames()).toEqual(["Orders APIorders-api", "Orders DBorders-db"]);
+
+    await userEvent.clear(searchBox());
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(searchBox()).toHaveAttribute("aria-expanded", "false");
+    await userEvent.type(searchBox(), "WEB-SHOP");
+    expect(optionNames()).toEqual(["Web shopweb-shop"]);
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(searchBox()).toHaveValue("WEB-SHOP");
+    // Escape with the list closed keeps the text too.
+    await userEvent.keyboard("{Escape}");
+    expect(searchBox()).toHaveValue("WEB-SHOP");
+    expect(query().get("q")).toBe("WEB-SHOP");
+  });
+
+  it("focuses the search box on / from the page, but not from a field", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev");
+    await screen.findByRole("region", { name: "Landscape graph" });
+
+    expect(document.body).toHaveFocus();
+    await userEvent.keyboard("/");
+    expect(searchBox()).toHaveFocus();
+    expect(searchBox()).toHaveValue("");
+
+    const select = screen.getByRole("combobox", { name: "Environment" });
+    select.focus();
+    await userEvent.keyboard("/");
+    expect(select).toHaveFocus();
+
+    searchBox().focus();
+    await userEvent.keyboard("/");
+    expect(searchBox()).toHaveFocus();
+    expect(searchBox()).toHaveValue("/");
+
+    // Not with a modifier held.
+    act(() => (document.activeElement as HTMLElement).blur());
+    await userEvent.keyboard("{Control>}/{/Control}");
+    expect(searchBox()).not.toHaveFocus();
+  });
+
+  it.each([
+    ["a click", () => userEvent.click(screen.getByRole("option", { name: /^Orders DB/ }))],
+    ["ArrowDown and Enter", () => userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}")],
+  ])("rings and centres the chosen node on the canvas, without opening its details, by %s", async (_, choose) => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev");
+    const ordersDb = await canvasNode("Orders DB");
+    expect(ordersDb).not.toHaveClass("ring-2");
+    const viewport = document.querySelector<HTMLElement>(".react-flow__viewport")!;
+    const before = viewport.style.transform;
+
+    await userEvent.type(searchBox(), "orders");
+    await choose();
+
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(searchBox()).toHaveValue("orders");
+    const chosen = await canvasNode("Orders DB");
+    expect(chosen).toHaveClass("ring-2", "ring-slate-900", "ring-offset-2");
+    expect(chosen.getAttribute("aria-label")).toMatch(/, search result$/);
+    expect((await canvasNode("Orders API")).getAttribute("aria-label")).not.toMatch(/search result/);
+    await waitFor(() => expect(viewport.style.transform).not.toBe(before));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("centres the same node again when it is chosen twice", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev");
+    await canvasNode("Web shop");
+    const viewport = document.querySelector<HTMLElement>(".react-flow__viewport")!;
+
+    await userEvent.type(searchBox(), "web");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await waitFor(() => expect(screen.getByLabelText(/^Web shop, .*, search result$/)).toHaveClass("ring-2"));
+    await act(async () => {});
+    const centred = viewport.style.transform;
+
+    // Zoom away, then choose the same result.
+    fireEvent.click(document.querySelector(".react-flow__controls-zoomout")!);
+    await waitFor(() => expect(viewport.style.transform).not.toBe(centred));
+    const away = viewport.style.transform;
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    // Centred again, at the zoom it was left at.
+    await waitFor(() => expect(viewport.style.transform).not.toBe(away));
+    const scale = (transform: string) => transform.slice(transform.indexOf("scale("));
+    expect(scale(viewport.style.transform)).toBe(scale(away));
+  });
+
+  it("marks and scrolls to the chosen node's row in the list", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev&view=list");
+    const nodes = await screen.findByRole("table", { name: "Nodes" });
+
+    await userEvent.type(searchBox(), "eks");
+    await userEvent.click(screen.getByRole("option", { name: /^EKS dev/ }));
+
+    const row = within(nodes).getByRole("button", { name: "EKS dev" }).closest("tr")!;
+    expect(row).toHaveAttribute("aria-current", "true");
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+    expect(scrollIntoView.mock.contexts[0]).toBe(row);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+    expect(within(nodes).getAllByRole("row").filter((r) => r.hasAttribute("aria-current"))).toHaveLength(1);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it("shows a query that matches nothing as text, and at most 10 results", async () => {
+    const many = Array.from({ length: 15 }, (_, i) => ({
+      id: `match-${i}`,
+      kind: "application" as const,
+      type: "service",
+      name: `Node ${i}`,
+      owner: "shop",
+      tags: [],
+    }));
+    stubLandscape(() => ({ body: { ...devGraph, nodes: [...devGraph.nodes, ...many] } }));
+    renderAt("/landscape?env=dev&view=list");
+    await screen.findByRole("table", { name: "Nodes" });
+
+    await userEvent.type(searchBox(), "  <b>zzz</b>");
+    const empty = screen.getByText("No nodes match <b>zzz</b>");
+    expect(empty).toHaveAttribute("role", "status");
+    expect(empty.querySelector("b")).toBeNull();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    await userEvent.clear(searchBox());
+    await userEvent.type(searchBox(), "match");
+    expect(within(results()).getAllByRole("option")).toHaveLength(10);
+  });
+
+  it("keeps q in the URL as typed without a history entry per keystroke, and after a reload", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    const first = renderAt("/landscape?env=dev");
+    await screen.findByRole("region", { name: "Landscape graph" });
+    const entries = window.history.length;
+
+    await userEvent.type(searchBox(), "api");
+    expect(query().get("q")).toBe("api");
+    expect(window.history.length).toBe(entries);
+    await userEvent.clear(searchBox());
+    expect(query().has("q")).toBe(false);
+    first.unmount();
+
+    renderAt("/landscape?env=dev&kind=application&q=api");
+    await screen.findByRole("region", { name: "Landscape graph" });
+    expect(searchBox()).toHaveValue("api");
+    expect(within(screen.getByRole("group", { name: "Kind" })).getByRole("checkbox", { name: "application" })).toBeChecked();
+    await canvasNode("Web shop");
+    expect(screen.queryByLabelText(/^EKS dev, /)).not.toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Environment" }), "prod");
+    await waitFor(() => expect(query().get("env")).toBe("prod"));
+    expect(query().getAll("kind")).toEqual(["application"]);
+    expect(query().get("q")).toBe("api");
+  });
+});
+
+describe("landscape filters", () => {
+  const nodeNames = (table: HTMLElement) =>
+    within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) => within(r).getAllByRole("cell")[0]!.textContent);
+
+  it("shows only the nodes of a kind, and no edge with a hidden end, in the list and on the canvas", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    const list = renderAt("/landscape?env=dev&view=list&kind=infrastructure");
+
+    expect(nodeNames(await screen.findByRole("table", { name: "Nodes" }))).toEqual(["EKS dev", "Orders DB"]);
+    expect(within(screen.getByRole("table", { name: "Edges" })).getAllByRole("row")).toHaveLength(1);
+    const kind = screen.getByRole("group", { name: "Kind" });
+    expect(within(kind).getByRole("checkbox", { name: "infrastructure" })).toBeChecked();
+    expect(within(kind).getByRole("checkbox", { name: "application" })).not.toBeChecked();
+    list.unmount();
+
+    renderAt("/landscape?env=dev&kind=infrastructure");
+    await canvasNode("EKS dev");
+    const graph = screen.getByRole("region", { name: "Landscape graph" });
+    expect(graph.querySelectorAll(".react-flow__node")).toHaveLength(2);
+    expect(within(graph).getByLabelText(/^Orders DB, /)).toBeInTheDocument();
+    expect(graph.querySelectorAll(".react-flow__edge-path")).toHaveLength(0);
+  });
+
+  it("ANDs across filters and ORs within one", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    const and = renderAt("/landscape?env=dev&view=list&kind=application&owner=orders");
+    expect(nodeNames(await screen.findByRole("table", { name: "Nodes" }))).toEqual(["Orders API"]);
+    and.unmount();
+
+    const or = renderAt("/landscape?env=dev&view=list&owner=shop&owner=platform");
+    expect(nodeNames(await screen.findByRole("table", { name: "Nodes" }))).toEqual(["Web shop", "EKS dev"]);
+    or.unmount();
+
+    renderAt("/landscape?env=dev&view=list&tag=pci");
+    expect(nodeNames(await screen.findByRole("table", { name: "Nodes" }))).toEqual(["Orders DB"]);
+  });
+
+  it("lists each filter's values by label, and None for a filter without any", async () => {
+    stubLandscape(() => ({ body: { ...devGraph, nodes: devGraph.nodes.map((n) => ({ ...n, tags: [] })) } }));
+    renderAt("/landscape?env=dev&view=list");
+    await screen.findByRole("table", { name: "Nodes" });
+
+    const labelsOf = (name: string) =>
+      within(screen.getByRole("group", { name }))
+        .getAllByRole("checkbox")
+        .map((c) => c.closest("label")!.textContent);
+    expect(labelsOf("Kind")).toEqual(["application", "infrastructure"]);
+    await waitFor(() => expect(labelsOf("Type")).toEqual(["database", "Kubernetes cluster", "Service"]));
+    expect(labelsOf("Owner team")).toEqual(["orders", "Platform team", "Shop team"]);
+    const tag = screen.getByRole("group", { name: "Tag" });
+    expect(within(tag).queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(tag).toHaveTextContent("None");
+  });
+
+  it("adds and removes a value in the URL, and Clear filters removes every filter but keeps env, view and q", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev&view=list&q=api");
+    await screen.findByRole("table", { name: "Nodes" });
+    const clear = screen.getByRole("button", { name: "Clear filters" });
+    expect(clear).toBeDisabled();
+
+    const owner = screen.getByRole("group", { name: "Owner team" });
+    await userEvent.click(within(owner).getByRole("checkbox", { name: "orders" }));
+    expect(query().getAll("owner")).toEqual(["orders"]);
+    expect(within(owner).getByRole("checkbox", { name: "orders" })).toBeChecked();
+    await userEvent.click(within(owner).getByRole("checkbox", { name: "orders" }));
+    expect(query().has("owner")).toBe(false);
+    expect(clear).toBeDisabled();
+
+    await userEvent.click(within(owner).getByRole("checkbox", { name: "orders" }));
+    await userEvent.click(within(screen.getByRole("group", { name: "Kind" })).getByRole("checkbox", { name: "application" }));
+    await userEvent.click(within(screen.getByRole("group", { name: "Tag" })).getByRole("checkbox", { name: "pci" }));
+    await userEvent.click(within(screen.getByRole("group", { name: "Type" })).getByRole("checkbox", { name: "database" }));
+    expect(clear).toBeEnabled();
+    await userEvent.click(clear);
+
+    expect(window.location.search).toBe("?env=dev&view=list&q=api");
+    expect(clear).toBeDisabled();
+  });
+
+  it("says no nodes match, and Clear filters shows them all again", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev&kind=nothing");
+
+    expect(await screen.findByText("No nodes match these filters")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Landscape graph" })).not.toBeInTheDocument();
+    expect(searchBox()).toBeInTheDocument();
+    const clear = screen.getByRole("button", { name: "Clear filters" });
+    expect(clear).toBeEnabled();
+
+    await userEvent.click(clear);
+    await canvasNode("Web shop");
+    expect(screen.getByRole("region", { name: "Landscape graph" }).querySelectorAll(".react-flow__node")).toHaveLength(4);
+    expect(screen.queryByText("No nodes match these filters")).not.toBeInTheDocument();
+  });
+
+  it("closes the details when a filter hides their node", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev");
+
+    fireEvent.click(await canvasNode("Orders API"));
+    await screen.findByRole("dialog", { name: "Orders API" });
+    await userEvent.click(
+      within(screen.getByRole("group", { name: "Kind" })).getByRole("checkbox", { name: "infrastructure" }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("drops the search highlight when a filter hides its node", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev&view=list");
+    await screen.findByRole("table", { name: "Nodes" });
+
+    await userEvent.type(searchBox(), "web");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    expect(screen.getByRole("button", { name: "Web shop" }).closest("tr")).toHaveAttribute("aria-current", "true");
+    await userEvent.click(within(screen.getByRole("group", { name: "Owner team" })).getByRole("checkbox", { name: "orders" }));
+    await userEvent.click(within(screen.getByRole("group", { name: "Owner team" })).getByRole("checkbox", { name: "orders" }));
+
+    expect(screen.getByRole("button", { name: "Web shop" }).closest("tr")).not.toHaveAttribute("aria-current");
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+});

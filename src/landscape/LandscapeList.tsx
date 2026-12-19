@@ -1,7 +1,7 @@
-import type { Ref } from "react";
+import { type Ref, useEffect, useRef } from "react";
 
 import type { Graph } from "../api/graph";
-import type { OpenNode } from "./LandscapeCanvas";
+import type { Highlight, OpenNode } from "./LandscapeCanvas";
 import { edgeLabel } from "./flow";
 import type { Labels } from "./labels";
 
@@ -9,25 +9,35 @@ const tableClass = "w-full border-collapse rounded-md border border-slate-200 bg
 const captionClass = "mb-2 text-left text-base font-semibold";
 const thClass = "border-b border-slate-200 bg-slate-50 px-3 py-2 font-medium text-slate-700";
 const tdClass = "border-b border-slate-100 px-3 py-2 align-top text-slate-900";
+/** The search result's row: a background and an outline, not only a colour. */
+const highlightRowClass = "bg-amber-50 outline-2 -outline-offset-2 outline-slate-900";
 const nameClass =
   "rounded-sm text-left font-medium text-slate-900 underline underline-offset-2 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900";
 
 /**
  * The landscape as two tables, Nodes then Edges, in the API's order: the accessible alternative to
  * the canvas ([SPEC-landscape-view-08], [NFR-006]). A node's name opens its details through onOpen.
- * ref is the Nodes table, focused when the name that opened the details is gone.
+ * ref is the Nodes table, focused when the name that opened the details is gone. The highlighted
+ * node's row is marked current and scrolled into view each time it is chosen. [SPEC-landscape-view-03]
  */
 export function LandscapeList({
   graph,
   labels,
+  highlight,
   onOpen,
   ref,
 }: {
   graph: Graph;
   labels: Labels;
+  highlight: Highlight | null;
   onOpen: OpenNode;
   ref?: Ref<HTMLTableElement>;
 }) {
+  const highlightRow = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    if (highlight) highlightRow.current?.scrollIntoView({ block: "center" });
+  }, [highlight]);
+
   const names = new Map(graph.nodes.map((n) => [n.id, n.name]));
   const name = (id: string) => names.get(id) ?? id;
 
@@ -46,7 +56,12 @@ export function LandscapeList({
         </thead>
         <tbody>
           {graph.nodes.map((n) => (
-            <tr key={n.id}>
+            <tr
+              key={n.id}
+              ref={n.id === highlight?.id ? highlightRow : undefined}
+              aria-current={n.id === highlight?.id ? "true" : undefined}
+              className={n.id === highlight?.id ? highlightRowClass : undefined}
+            >
               <td className={tdClass}>
                 <button type="button" className={nameClass} onClick={(e) => onOpen(n.id, e.currentTarget)}>
                   {n.name}

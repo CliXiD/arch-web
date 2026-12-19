@@ -1,22 +1,32 @@
 import type { Graph, GraphNode } from "../api/graph";
 
-const node = (id: string, name: string, kind: GraphNode["kind"], type: string, owner: string): GraphNode => ({
+const node = (
+  id: string,
+  name: string,
+  kind: GraphNode["kind"],
+  type: string,
+  owner: string,
+  tags: string[] = [],
+): GraphNode => ({
   id,
   kind,
   type,
   name,
   owner,
-  tags: [],
+  tags,
 });
 
-/** The dev graph: Web shop calls Orders API over https:443, which runs on EKS dev and stores in Orders DB. */
+/**
+ * The dev graph: Web shop calls Orders API over https:443, which runs on EKS dev and stores in Orders
+ * DB. Only the infrastructure nodes have tags.
+ */
 export const devGraph: Graph = {
   environment: "dev",
   nodes: [
     node("web-shop", "Web shop", "application", "service", "shop"),
     node("orders-api", "Orders API", "application", "service", "orders"),
-    node("eks-dev", "EKS dev", "infrastructure", "k8s-cluster", "platform"),
-    node("orders-db", "Orders DB", "infrastructure", "database", "orders"),
+    node("eks-dev", "EKS dev", "infrastructure", "k8s-cluster", "platform", ["shared"]),
+    node("orders-db", "Orders DB", "infrastructure", "database", "orders", ["pci", "shared"]),
   ],
   edges: [
     { uid: "uid-calls", type: "calls", from: "web-shop", to: "orders-api", attributes: { protocol: "https", port: 443 } },
