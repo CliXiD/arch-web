@@ -578,7 +578,7 @@ describe("node page focus graph", () => {
 
     const panel = await screen.findByRole("tabpanel", { name: "Overview" });
     await within(panel).findByRole("region", { name: "Calls / depends on" });
-    expect(within(panel).getAllByRole("region").map((r) => r.querySelector("h4")?.textContent)).toEqual(columnNames);
+    expect(within(panel).getAllByRole("region").map((r) => r.querySelector("h3")?.textContent)).toEqual(columnNames);
     const column = (name: string) => within(panel).getByRole("region", { name });
     expect(column("Runs on")).toHaveTextContent("None");
     for (const name of columnNames.filter((n) => n !== "Runs on")) {

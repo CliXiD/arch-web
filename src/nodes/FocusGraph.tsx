@@ -18,7 +18,7 @@ const selectClass = "rounded-md border border-slate-300 bg-white px-2 py-1 text-
 function NodeLink({ env, node }: { env: string; node: NeighbourhoodNode }) {
   return (
     <>
-      <Link to={nodePath(env, node.id)} className="font-medium text-slate-900 underline hover:text-slate-700">
+      <Link to={nodePath(env, node.id)} className="break-words font-medium text-slate-900 underline hover:text-slate-700">
         {node.name}
       </Link>{" "}
       <span className="text-xs text-slate-600">
@@ -31,10 +31,10 @@ function NodeLink({ env, node }: { env: string; node: NeighbourhoodNode }) {
 function Column({ env, column }: { env: string; column: FocusColumn }) {
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="flex min-w-48 flex-1 flex-col gap-2 rounded-md border border-slate-200 p-3">
-      <h4 id={headingId} className="text-sm font-semibold">
+    <section aria-labelledby={headingId} className="flex min-w-48 flex-1 flex-col gap-2 rounded-md border border-slate-200 bg-white p-3">
+      <h3 id={headingId} className="text-base font-semibold">
         {column.label}
-      </h4>
+      </h3>
       {column.entries.length === 0 ? (
         <p className="text-sm text-slate-600">None</p>
       ) : (
@@ -77,8 +77,8 @@ export function FocusGraph({ env, neighbourhood }: { env: string; neighbourhood:
       {incoming.map((c) => (
         <Column key={c.id} env={env} column={c} />
       ))}
-      <div className="flex min-w-40 flex-col gap-1 self-center rounded-md border-2 border-slate-900 p-3 text-sm">
-        <span className="font-semibold">{node.name}</span>
+      <div className="flex min-w-40 flex-col gap-1 self-center rounded-md border-2 border-slate-900 bg-white p-3 text-sm">
+        <span className="break-words font-semibold">{node.name}</span>
         <span className="text-xs text-slate-600">
           {node.type} · {node.owner}
         </span>
