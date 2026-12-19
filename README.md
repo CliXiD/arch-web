@@ -54,7 +54,9 @@ coming soon.".
   `GET /api/v1/impact/{environment}/{id}` (`specs/007_impact-analysis.md`). A React Flow canvas
   (region "Impact graph", laid out by ELK.js in a web worker) shows the node highlighted, upstream
   nodes (the ones that reach it) left in amber and downstream nodes (the ones it reaches) right in
-  sky blue, each with its distance; nothing else of the landscape is drawn. Beside it, the same
+  sky blue, each with its distance; nothing else of the landscape is drawn. The canvas is always
+  light, on an off-white (stone-50) surface whatever the system colour scheme, with 2px slate edges
+  and arrowheads. Beside it, the same
   result as lists, the accessible alternative to the canvas: "Upstream (impacted)" first, then
   "Downstream (dependencies)", each grouped by owner team as `<team> (<count>)`, with every node's
   name, id, distance and path (`Web shop → calls → Orders API`).
