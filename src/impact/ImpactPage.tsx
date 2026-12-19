@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { type Impact, useEdgeTypes, useEnvironments, useImpact } from "../api/impact";
 import { ApiError, useMe } from "../api/me";
+import { downloadBlob } from "../components/download";
 import { buttonClass } from "../components/StatusMessage";
 import { ImpactCanvas } from "./ImpactCanvas";
 import { ImpactList } from "./ImpactList";
@@ -122,14 +123,7 @@ function PrintHeader({ input }: { input: ReportInput }) {
 /** Downloads the report as impact-<env>-<id>-<yyyy-mm-dd>.md, built in the browser. */
 function downloadReport(input: ReportInput, id: string) {
   const blob = new Blob([impactReport(input)], { type: "text/markdown;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = reportFileName(input.env, id, input.at, input.timeZone);
-  document.body.append(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, reportFileName(input.env, id, input.at, input.timeZone));
 }
 
 /**

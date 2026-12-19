@@ -23,6 +23,14 @@ export type LandscapeFlow = { nodes: LandscapeFlowNode[]; edges: Edge[] };
 export const nodeWidth = 208;
 export const nodeHeight = 80;
 const columnGap = 80;
+
+/** ELK's options for the landscape, left to right: the canvas and the export lay out with them. */
+export const landscapeLayout = {
+  "elk.algorithm": "layered",
+  "elk.direction": "RIGHT",
+  "elk.spacing.nodeNode": "24",
+  "elk.layered.spacing.nodeNodeBetweenLayers": "80",
+};
 const rowGap = 24;
 
 /** Past this many nodes, labels show only from LABEL_ZOOM on. [NFR-005] */
