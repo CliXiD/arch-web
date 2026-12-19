@@ -2,14 +2,9 @@ import { Link, Outlet, useLocation } from "react-router";
 
 import { ApiError, isAuthUnavailable, useMe } from "../api/me";
 import { useAuth } from "../auth/context";
-import { isCurrent, navEntries, visibleEntries } from "./nav";
+import { currentNavLinkClass, isCurrent, navEntries, navLinkClass, visibleEntries } from "./nav";
 import { buttonClass, SignInUnavailable, StatusMessage } from "./StatusMessage";
 import { UserMenu } from "./UserMenu";
-
-const navLinkClass =
-  "rounded-md px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900";
-// The current entry is bold and underlined, not only darker.
-const currentNavLinkClass = "font-semibold text-slate-900 underline decoration-2 underline-offset-4";
 
 /** The Main navigation: the entries the user's roles show, the current one marked. */
 function MainNav({ roles }: { roles: string[] }) {
