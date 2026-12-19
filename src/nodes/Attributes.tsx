@@ -1,12 +1,8 @@
 import type { Criticality } from "../api/impact";
 import { CriticalityBadge, RetiredLabel } from "../impact/criticality";
+import { text } from "./text";
 
 const criticalities: string[] = ["critical", "high", "medium", "low"];
-
-/** A value as text: a string as is, anything else as JSON. Rendered as a text child only [NFR-001]. */
-function text(value: unknown): string {
-  return typeof value === "string" ? value : JSON.stringify(value);
-}
 
 /** One attribute's value: criticality as its badge, lifecycle with Retired when retired. [SPEC-model-11] */
 function AttributeValue({ name, value }: { name: string; value: unknown }) {
