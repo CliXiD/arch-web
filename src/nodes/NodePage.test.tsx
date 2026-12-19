@@ -9,6 +9,7 @@ import { editorMe, fakeAuthClient, type Reply, requestedUrls, stubApi, testConfi
 import { environments } from "../test/impact";
 import { teams } from "../test/landscape";
 import {
+  edgeTypes,
   emptyPage,
   incomingPage,
   lonelyNeighbourhood,
@@ -17,6 +18,7 @@ import {
   ordersApi,
   outgoingPage1,
   outgoingPage2,
+  prodGraph,
 } from "../test/nodes";
 
 const notFound: Reply = {
@@ -716,5 +718,95 @@ describe("node page focus graph", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Node prod/missing not found");
     expect(requestedUrls(fetchMock).filter((u) => u.pathname.endsWith("/neighbourhood"))).toHaveLength(0);
+  });
+});
+
+/** Stubs the Edges tab of orders-api in prod for me, with the prod graph (graph: false answers 500). */
+function stubEdgesTab(me: unknown | (() => Promise<Reply>), { graph = true }: { graph?: boolean } = {}) {
+  return stubApi({
+    "/api/v1/me": typeof me === "function" ? (me as () => Promise<Reply>) : { body: me },
+    "/api/v1/teams": { body: ordersTeams },
+    "/api/v1/nodes/prod/orders-api": { body: ordersApi },
+    "/api/v1/edges": pagedEdges,
+    "/api/v1/history": { body: emptyPage },
+    "/api/v1/environments": { body: environments },
+    "/api/v1/types": { body: edgeTypes },
+    "/api/v1/graph": graph ? { body: prodGraph } : serverError,
+  });
+}
+
+describe("node page Edges tab actions", () => {
+  it.each([
+    ["an editor of the owner team", ordersEditorMe],
+    ["an admin", adminMe],
+  ])("shows %s Add edge above Outgoing and Edit and Delete on each outgoing edge only", async (_who, me) => {
+    stubEdgesTab(me);
+    renderAt("/nodes/prod/orders-api?tab=edges");
+
+    const add = await screen.findByRole("button", { name: "Add edge" });
+    const outgoing = await screen.findByRole("table", { name: "Outgoing" });
+    expect(add.compareDocumentPosition(outgoing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(outgoing).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      "Type",
+      "To",
+      "Attributes",
+      "Actions",
+    ]);
+    const rows = within(outgoing).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(2);
+    expect(
+      await within(rows[0] as HTMLElement).findByRole("button", { name: "Edit Stores data in edge to Orders DB" }),
+    ).toHaveTextContent("Edit");
+    expect(
+      within(rows[0] as HTMLElement).getByRole("button", { name: "Delete Stores data in edge to Orders DB" }),
+    ).toHaveTextContent("Delete");
+    expect(within(rows[1] as HTMLElement).getByRole("button", { name: "Edit Runs on edge to EKS prod" })).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByRole("button", { name: "Delete Runs on edge to EKS prod" })).toBeInTheDocument();
+
+    const incoming = screen.getByRole("table", { name: "Incoming" });
+    expect(within(incoming).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(incoming).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      "Type",
+      "From",
+      "Attributes",
+    ]);
+    const inRow = within(incoming).getAllByRole("row")[1] as HTMLElement;
+    expect(await within(inRow).findByText("Managed by Shop team")).toBeInTheDocument();
+    expect(inRow).toHaveTextContent("calls");
+    expect(within(inRow).getByRole("link", { name: "web-shop" })).toBeInTheDocument();
+    expect(inRow).toHaveTextContent("https");
+  });
+
+  it.each([
+    ["a viewer", viewerMe],
+    ["an editor of another team", shopEditorMe],
+  ])("shows %s no Add edge, Edit or Delete", async (_who, me) => {
+    stubEdgesTab(me);
+    renderAt("/nodes/prod/orders-api?tab=edges");
+
+    const outgoing = await screen.findByRole("table", { name: "Outgoing" });
+    expect(await screen.findByText(me.name)).toBeInTheDocument();
+    expect(await screen.findByText("Managed by Shop team")).toBeInTheDocument();
+    const panel = screen.getByRole("tabpanel", { name: "Edges" });
+    expect(within(panel).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(outgoing).getAllByRole("columnheader")).toHaveLength(3);
+  });
+
+  it("shows no Add edge, Edit or Delete while /me is pending", async () => {
+    stubEdgesTab(() => new Promise<Reply>(() => {}));
+    renderAt("/nodes/prod/orders-api?tab=edges");
+
+    await screen.findByRole("table", { name: "Outgoing" });
+    expect(await screen.findByText("Managed by Shop team")).toBeInTheDocument();
+    expect(within(screen.getByRole("tabpanel", { name: "Edges" })).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("names targets by id and says Managed by the owner of the source while the graph is unknown", async () => {
+    stubEdgesTab(ordersEditorMe, { graph: false });
+    renderAt("/nodes/prod/orders-api?tab=edges");
+
+    expect(await screen.findByText("Managed by the owner of web-shop")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Edit Runs on edge to eks-prod" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete Stores data in edge to orders-db" })).toBeInTheDocument();
   });
 });

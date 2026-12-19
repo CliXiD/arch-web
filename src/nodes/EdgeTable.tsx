@@ -1,7 +1,10 @@
+import { useRef, useState } from "react";
 import { Link } from "react-router";
 
 import type { Edge } from "../api/nodes";
+import { secondaryButtonClass } from "../changes/ChangeRequestForm";
 import { Attributes } from "./Attributes";
+import { DeleteEdge } from "./DeleteEdge";
 import { nodePath } from "./paths";
 
 const cellClass = "px-3 py-2 text-left";
@@ -9,18 +12,116 @@ const cellClass = "px-3 py-2 text-left";
 const linkClass =
   "rounded-sm font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900";
 
+/** Edit and Delete on each row, for users who may edit the node. */
+export type EdgeActions = {
+  /** "<type name> edge to <target name>", for the actions' names and the delete question. */
+  describe: (edge: Edge) => string;
+  onEdit: (edge: Edge, opener: HTMLButtonElement) => void;
+  onDeleted: () => void;
+  onStale: () => void;
+};
+
+function EdgeRow({
+  env,
+  edge,
+  outgoing,
+  managedBy,
+  actions,
+}: {
+  env: string;
+  edge: Edge;
+  outgoing: boolean;
+  managedBy?: (edge: Edge) => string;
+  actions?: EdgeActions;
+}) {
+  const [deleting, setDeleting] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const other = outgoing ? edge.to : edge.from;
+  const description = actions?.describe(edge);
+
+  const close = () => {
+    setDeleting(false);
+    opener.current?.focus();
+  };
+
+  return (
+    <>
+      <tr className="border-b border-slate-100 align-top last:border-b-0">
+        <td className={cellClass}>{edge.type}</td>
+        <td className={`${cellClass} break-all`}>
+          <Link to={nodePath(env, other)} className={linkClass}>
+            {other}
+          </Link>
+          {managedBy && <p className="text-xs text-slate-600">{managedBy(edge)}</p>}
+        </td>
+        <td className={cellClass}>
+          <Attributes attributes={edge.attributes} empty="None" />
+        </td>
+        {actions && (
+          <td className={cellClass}>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                aria-label={`Edit ${description}`}
+                onClick={(e) => actions.onEdit(edge, e.currentTarget)}
+              >
+                Edit
+              </button>
+              <button
+                ref={opener}
+                type="button"
+                className={secondaryButtonClass}
+                aria-label={`Delete ${description}`}
+                onClick={() => setDeleting(true)}
+              >
+                Delete
+              </button>
+            </div>
+          </td>
+        )}
+      </tr>
+      {actions && deleting && (
+        <tr>
+          <td colSpan={4} className={cellClass}>
+            <DeleteEdge
+              edge={edge}
+              question={`Delete the ${description}?`}
+              onClose={close}
+              onDeleted={() => {
+                setDeleting(false);
+                actions.onDeleted();
+              }}
+              onStale={() => {
+                close();
+                actions.onStale();
+              }}
+            />
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
 /**
  * One direction of a node's edges as a table named by its heading: the edge type, the other node
- * (a link to its page) and the edge's attributes. [SPEC-app-focus-view-04], [NFR-006]
+ * (a link to its page) and the edge's attributes. With actions, each row also has Edit and Delete,
+ * whose confirmation opens under the row; with managedBy, each row says who manages the edge.
+ * [SPEC-app-focus-view-04], [NFR-006], [SPEC-editing-history-03]
  */
 export function EdgeTable({
   env,
   edges,
   direction,
+  managedBy,
+  actions,
 }: {
   env: string;
   edges: Edge[];
   direction: "outgoing" | "incoming";
+  managedBy?: (edge: Edge) => string;
+  actions?: EdgeActions;
 }) {
   const outgoing = direction === "outgoing";
   const heading = outgoing ? "Outgoing" : "Incoming";
@@ -47,25 +148,17 @@ export function EdgeTable({
                 <th scope="col" className={`${cellClass} font-medium`}>
                   Attributes
                 </th>
+                {actions && (
+                  <th scope="col" className={`${cellClass} font-medium`}>
+                    Actions
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
-              {edges.map((e) => {
-                const other = outgoing ? e.to : e.from;
-                return (
-                  <tr key={e.uid} className="border-b border-slate-100 align-top last:border-b-0">
-                    <td className={cellClass}>{e.type}</td>
-                    <td className={`${cellClass} break-all`}>
-                      <Link to={nodePath(env, other)} className={linkClass}>
-                        {other}
-                      </Link>
-                    </td>
-                    <td className={cellClass}>
-                      <Attributes attributes={e.attributes} empty="None" />
-                    </td>
-                  </tr>
-                );
-              })}
+              {edges.map((e) => (
+                <EdgeRow key={e.uid} env={env} edge={e} outgoing={outgoing} managedBy={managedBy} actions={actions} />
+              ))}
             </tbody>
           </table>
         </div>

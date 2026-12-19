@@ -6,7 +6,7 @@ import { isStale, type Node, useDeleteNode, useNodeEdges } from "../api/nodes";
 import { secondaryButtonClass } from "../changes/ChangeRequestForm";
 import { buttonClass } from "../components/StatusMessage";
 
-const dangerButtonClass =
+export const dangerButtonClass =
   "rounded-md bg-red-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-not-allowed disabled:opacity-50";
 
 const errorClass = "rounded-md border border-red-700 bg-red-50 px-3 py-2 text-sm text-red-900";

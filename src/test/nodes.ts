@@ -244,3 +244,74 @@ export const createdNode: Node = {
   source: "ui",
   version: 1,
 };
+
+const edgeType = (
+  id: string,
+  name: string,
+  allowed: { from: Node["kind"]; to: Node["kind"] }[],
+  properties: Record<string, unknown> = {},
+) => ({ id, name, allowed, attributes_schema: { type: "object", properties }, builtin: true });
+
+/**
+ * /types for the edge form. From an application: Calls (to an application; protocol enum, port 1-65535,
+ * path), Runs on and Stores data in (to infrastructure; Stores data in declares protocol and port).
+ * Routes via starts only from infrastructure, so an application never offers it.
+ */
+export const edgeTypes = {
+  node_types: formTypes.node_types,
+  edge_types: [
+    edgeType("stores_data_in", "Stores data in", [{ from: "application", to: "infrastructure" }], {
+      protocol: { type: "string" },
+      port: { type: "number" },
+    }),
+    edgeType(
+      "calls",
+      "Calls",
+      [
+        { from: "application", to: "application" },
+        { from: "external", to: "application" },
+      ],
+      {
+        protocol: { type: "string", enum: ["http", "https", "grpc"] },
+        port: { type: "number", minimum: 1, maximum: 65535 },
+        path: { type: "string" },
+      },
+    ),
+    edgeType("runs_on", "Runs on", [{ from: "application", to: "infrastructure" }]),
+    edgeType("routes_via", "Routes via", [{ from: "infrastructure", to: "network" }]),
+  ],
+};
+
+const graphNode = (id: string, name: string, kind: Node["kind"], type: string, owner: string) => ({
+  id,
+  name,
+  kind,
+  type,
+  owner,
+  tags: [],
+});
+
+/** The prod graph around orders-api: the ends of its outgoing and incoming edges. */
+export const prodGraph = {
+  environment: "prod",
+  nodes: [
+    graphNode("orders-api", "Orders API", "application", "service", "orders"),
+    graphNode("orders-db", "Orders DB", "infrastructure", "database", "orders"),
+    graphNode("eks-prod", "EKS prod", "infrastructure", "k8s-cluster", "platform"),
+    graphNode("web-shop", "Web shop", "application", "service", "shop"),
+  ],
+  edges: [],
+};
+
+/** A node of GET /api/v1/nodes, in prod. */
+export const searchNode = (id: string, name: string, kind: Node["kind"], type: string): Node => ({
+  ...ordersApi,
+  id,
+  name,
+  kind,
+  type,
+  owner: "platform",
+  tags: [],
+  description: "",
+  attributes: {},
+});
