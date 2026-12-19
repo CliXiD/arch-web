@@ -5,11 +5,14 @@ import { type Graph, useGraph, useNodeTypes, useTeams } from "../api/graph";
 import { useEnvironments } from "../api/impact";
 import { ApiError } from "../api/me";
 import { buttonClass } from "../components/StatusMessage";
+import { type FilterKey, filterGraph, filterKeys, filterOptions, type Filters, readFilters } from "./filters";
 import { toLandscapeFlow } from "./flow";
 import { toLabels } from "./labels";
-import { LandscapeCanvas, type OpenNode } from "./LandscapeCanvas";
+import { type Highlight, LandscapeCanvas, type OpenNode } from "./LandscapeCanvas";
+import { LandscapeFilters } from "./LandscapeFilters";
 import { LandscapeList } from "./LandscapeList";
 import { NodePanel } from "./NodePanel";
+import { NodeSearch } from "./NodeSearch";
 import { focusPath } from "./paths";
 
 const selectClass = "rounded-md border border-slate-300 bg-white px-2 py-1 text-sm";
@@ -22,6 +25,9 @@ type View = "graph" | "list";
 
 /** The selected node, and the element focus returns to; it holds only for the env and view it was chosen in. */
 type Selection = { env: string; view: View; id: string; opener: HTMLElement };
+
+/** The node a search result chose; like Selection, it holds only for the env and view it was chosen in. */
+type Found = Highlight & { env: string; view: View };
 
 function Failed({ onRetry }: { onRetry: () => void }) {
   return (
@@ -46,16 +52,39 @@ function Loading() {
 }
 
 /**
- * The canvas or the tables, and the selected node's details beside them. Type and team names come
- * once /types and /teams answer, their ids until then, the same in all three. [SPEC-landscape-view-05]
+ * The search box and the filters, then the canvas or the tables of the nodes the filters keep, and the
+ * selected node's details beside them. Type and team names come once /types and /teams answer, their
+ * ids until then, the same in all of them. [SPEC-landscape-view-03], [SPEC-landscape-view-04],
+ * [SPEC-landscape-view-05]
  */
-function Landscape({ graph, env, view }: { graph: Graph; env: string; view: View }) {
+function Landscape({
+  graph: all,
+  env,
+  view,
+  filters,
+  q,
+  onToggleFilter,
+  onClearFilters,
+  onQuery,
+}: {
+  graph: Graph;
+  env: string;
+  view: View;
+  filters: Filters;
+  q: string;
+  onToggleFilter: (key: FilterKey, value: string) => void;
+  onClearFilters: () => void;
+  onQuery: (q: string) => void;
+}) {
   const navigate = useNavigate();
   const nodeTypes = useNodeTypes();
   const teams = useTeams();
   const labels = useMemo(() => toLabels(nodeTypes.data ?? [], teams.data ?? []), [nodeTypes.data, teams.data]);
+  const options = useMemo(() => filterOptions(all, labels), [all, labels]);
+  const graph = useMemo(() => filterGraph(all, filters), [all, filters]);
   const flow = useMemo(() => toLandscapeFlow(graph, labels), [graph, labels]);
   const [selected, setSelected] = useState<Selection | null>(null);
+  const [found, setFound] = useState<Found | null>(null);
   // Focused on close when the opener is gone, e.g. a canvas node culled after a pan.
   const canvas = useRef<HTMLElement>(null);
   const nodesTable = useRef<HTMLTableElement>(null);
@@ -67,6 +96,11 @@ function Landscape({ graph, env, view }: { graph: Graph; env: string; view: View
       : undefined;
   if (selected && !node) setSelected(null);
 
+  // The same for the search result, against the nodes the filters keep.
+  const highlight =
+    found && found.env === env && found.view === view && graph.nodes.some((n) => n.id === found.id) ? found : null;
+  if (found && !highlight) setFound(null);
+
   const onOpen: OpenNode = (id, opener) => setSelected({ env, view, id, opener });
   const onFocus = (id: string) => void navigate(focusPath(env, id));
   const onClose = () => {
@@ -76,22 +110,32 @@ function Landscape({ graph, env, view }: { graph: Graph; env: string; view: View
     else (view === "list" ? nodesTable : canvas).current?.focus();
   };
 
+  let content: ReactNode;
+  if (graph.nodes.length === 0) {
+    content = <p className="flex-1">No nodes match these filters</p>;
+  } else if (view === "list") {
+    content = <LandscapeList ref={nodesTable} graph={graph} labels={labels} highlight={highlight} onOpen={onOpen} />;
+  } else {
+    content = <LandscapeCanvas ref={canvas} flow={flow} highlight={highlight} onOpen={onOpen} onFocus={onFocus} />;
+  }
+
   return (
-    <div className="flex items-start gap-4">
-      {view === "list" ? (
-        <LandscapeList ref={nodesTable} graph={graph} labels={labels} onOpen={onOpen} />
-      ) : (
-        <LandscapeCanvas ref={canvas} flow={flow} onOpen={onOpen} onFocus={onFocus} />
-      )}
-      {node && <NodePanel node={node} env={env} labels={labels} onClose={onClose} />}
+    <div className="flex flex-col gap-4">
+      <NodeSearch nodes={graph.nodes} q={q} onQuery={onQuery} onChoose={(id) => setFound({ env, view, id })} />
+      <LandscapeFilters options={options} filters={filters} onToggle={onToggleFilter} onClear={onClearFilters} />
+      <div className="flex items-start gap-4">
+        {content}
+        {node && <NodePanel node={node} env={env} labels={labels} onClose={onClose} />}
+      </div>
     </div>
   );
 }
 
 /**
- * / and /landscape?env=: one environment's whole graph on a canvas, the first environment when env
- * is missing; with view=list, as two tables. [SPEC-landscape-view-01], [SPEC-landscape-view-02],
- * [SPEC-landscape-view-08]
+ * / and /landscape?env=&view=&kind=&type=&owner=&tag=&q=: one environment's whole graph on a canvas,
+ * the first environment when env is missing; with view=list, as two tables. kind, type, owner and tag
+ * repeat once per selected value; q is the search text. [SPEC-landscape-view-01],
+ * [SPEC-landscape-view-02], [SPEC-landscape-view-03], [SPEC-landscape-view-04], [SPEC-landscape-view-08]
  */
 export function LandscapePage() {
   const [params, setParams] = useSearchParams();
@@ -99,6 +143,10 @@ export function LandscapePage() {
   const options = environments.data ?? [];
   const env = params.get("env") ?? options[0]?.id ?? "";
   const view: View = params.get("view") === "list" ? "list" : "graph";
+  const q = params.get("q") ?? "";
+  // Only the filter parameters: typing a search keeps the filtered graph, so the canvas isn't laid out again.
+  const filterQuery = new URLSearchParams(filterKeys.flatMap((k) => params.getAll(k).map((v) => [k, v]))).toString();
+  const filters = useMemo(() => readFilters(new URLSearchParams(filterQuery)), [filterQuery]);
   const graph = useGraph(env);
 
   const unknown =
@@ -118,6 +166,30 @@ export function LandscapePage() {
       return p;
     });
 
+  const onToggleFilter = (key: FilterKey, value: string) =>
+    setParams((p) => {
+      if (p.getAll(key).includes(value)) p.delete(key, value);
+      else p.append(key, value);
+      return p;
+    });
+
+  const onClearFilters = () =>
+    setParams((p) => {
+      for (const k of filterKeys) p.delete(k);
+      return p;
+    });
+
+  // One history entry for the search, not one per keystroke.
+  const onQuery = (next: string) =>
+    setParams(
+      (p) => {
+        if (next === "") p.delete("q");
+        else p.set("q", next);
+        return p;
+      },
+      { replace: true },
+    );
+
   let body: ReactNode;
   if (environments.isPending) {
     body = <Loading />;
@@ -134,7 +206,18 @@ export function LandscapePage() {
   } else if (graph.data.nodes.length === 0) {
     body = <p>Nothing modelled in {env} yet</p>;
   } else {
-    body = <Landscape graph={graph.data} env={env} view={view} />;
+    body = (
+      <Landscape
+        graph={graph.data}
+        env={env}
+        view={view}
+        filters={filters}
+        q={q}
+        onToggleFilter={onToggleFilter}
+        onClearFilters={onClearFilters}
+        onQuery={onQuery}
+      />
+    );
   }
 
   return (

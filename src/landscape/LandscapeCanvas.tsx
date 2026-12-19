@@ -7,12 +7,20 @@ import {
   type NodeMouseHandler,
   ReactFlow,
   ReactFlowProvider,
+  useReactFlow,
   useViewportStore,
 } from "@xyflow/react";
 import { type KeyboardEvent, type Ref, useEffect, useMemo, useState } from "react";
 
 import { layoutGraph } from "../graph/layout";
-import { type LandscapeFlow, type LandscapeFlowNode, nodeHeight, nodeWidth, showLabels } from "./flow";
+import {
+  LABEL_ZOOM,
+  type LandscapeFlow,
+  type LandscapeFlowNode,
+  nodeHeight,
+  nodeWidth,
+  showLabels,
+} from "./flow";
 import { LabelsContext, LandscapeNode } from "./LandscapeNode";
 
 const nodeTypes = { landscape: LandscapeNode };
@@ -26,6 +34,12 @@ const layeredRight = {
 
 const fitAllNodes = { includeHiddenNodes: true };
 
+/** The impact root's ring: the search result is marked by more than colour. */
+const highlightClass = "ring-2 ring-slate-900 ring-offset-2";
+
+/** The node a search result chose; a new object each time one is chosen, even the same node. */
+export type Highlight = { id: string };
+
 /** Opens the details of node id; opener is the element focus returns to when they close. */
 export type OpenNode = (id: string, opener: HTMLElement) => void;
 
@@ -37,14 +51,27 @@ function nodeElement(event: { target: EventTarget; currentTarget: EventTarget })
 function LandscapeFlowView({
   nodes,
   edges,
+  highlight,
   onOpen,
   onFocus,
 }: {
   nodes: LandscapeFlowNode[];
   edges: Edge[];
+  highlight: Highlight | null;
   onOpen: OpenNode;
   onFocus: (id: string) => void;
 }) {
+  const { getZoom, setCenter } = useReactFlow();
+  // Centres on the highlighted node when it is chosen, even again, and when the laid-out canvas mounts
+  // with it; zoomed in to LABEL_ZOOM at least, so its name shows beyond 500 nodes. [NFR-005]
+  useEffect(() => {
+    const node = highlight ? nodes.find((n) => n.id === highlight.id) : undefined;
+    if (!node) return;
+    void setCenter(node.position.x + nodeWidth / 2, node.position.y + nodeHeight / 2, {
+      zoom: Math.max(getZoom(), LABEL_ZOOM),
+    });
+  }, [highlight, nodes, getZoom, setCenter]);
+
   // A boolean selector on the viewport store (useStore before React Flow 13): the canvas re-renders
   // when labels toggle, not on every zoom step.
   const labels = useViewportStore((s) => showLabels(nodes.length, s.transform[2]));
@@ -63,7 +90,8 @@ function LandscapeFlowView({
         nodesConnectable={false}
         elementsSelectable={false}
         onlyRenderVisibleElements
-        fitView
+        // Fits once, when mounted; mounted with a highlighted node, it centres on that node instead.
+        fitView={!highlight}
         // Nodes off screen are never rendered, so never measured: fit to every node's initial size
         // instead of only the measured ones.
         fitViewOptions={fitAllNodes}
@@ -85,15 +113,18 @@ function LandscapeFlowView({
 /**
  * One environment's whole graph, read-only, laid out left to right by ELK. [SPEC-landscape-view-01]
  * A click or Enter on a node calls onOpen, a double-click calls onFocus. [SPEC-landscape-view-05]
+ * The highlighted node has a ring and is centred once laid out. [SPEC-landscape-view-03]
  * ref is the section, focused when the element that opened the details is gone.
  */
 export function LandscapeCanvas({
   flow,
+  highlight,
   onOpen,
   onFocus,
   ref,
 }: {
   flow: LandscapeFlow;
+  highlight: Highlight | null;
   onOpen: OpenNode;
   onFocus: (id: string) => void;
   ref?: Ref<HTMLElement>;
@@ -123,6 +154,17 @@ export function LandscapeCanvas({
   };
 
   const ready = laidOut?.flow === flow;
+  const placed = ready ? laidOut.nodes : flow.nodes;
+  const id = highlight?.id;
+  const nodes = useMemo(
+    () =>
+      placed.map((n) =>
+        n.id === id
+          ? { ...n, className: `${n.className} ${highlightClass}`, ariaLabel: `${n.ariaLabel}, search result` }
+          : n,
+      ),
+    [placed, id],
+  );
   return (
     <section
       ref={ref}
@@ -134,8 +176,9 @@ export function LandscapeCanvas({
       {/* A new key once laid out gives a fresh store, so fitView applies to the final positions. */}
       <ReactFlowProvider key={ready ? "laid-out" : "grid"}>
         <LandscapeFlowView
-          nodes={ready ? laidOut.nodes : flow.nodes}
+          nodes={nodes}
           edges={flow.edges}
+          highlight={ready ? highlight : null}
           onOpen={onOpen}
           onFocus={onFocus}
         />
