@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { useApi } from "./client";
 import { ApiError } from "./me";
@@ -6,6 +6,8 @@ import type { components } from "./schema";
 
 export type Node = components["schemas"]["Node"];
 export type Edge = components["schemas"]["Edge"];
+/** One change_log entry of a node or one of its edges. [SPEC-editing-history-07] */
+export type Change = components["schemas"]["Change"];
 
 /** The ApiError of a failed response: its status and problem type, never the body. */
 function apiError(response: Response, error: unknown): ApiError {
@@ -60,6 +62,29 @@ export function useNodeEdges(env: string, id: string, direction: "from" | "to", 
       } while (cursor);
       return edges;
     },
+    enabled,
+    retry: false,
+  });
+}
+
+/**
+ * GET /api/v1/history?entity=node: pages of 50 change entries of the node and its edges, newest
+ * first, following next_cursor. [SPEC-editing-history-07]
+ */
+export function useNodeHistory(env: string, id: string, enabled: boolean) {
+  const api = useApi();
+  return useInfiniteQuery({
+    queryKey: ["history", env, id],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) => {
+      const { data, error, response } = await api.GET("/api/v1/history", {
+        params: { query: { entity: "node", environment: env, id, limit: 50, cursor: pageParam } },
+        signal,
+      });
+      if (!data) throw apiError(response, error);
+      return data;
+    },
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
     enabled,
     retry: false,
   });

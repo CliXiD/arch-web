@@ -122,7 +122,7 @@ to `/`.
   - Impact: a link to `/impact/<env>/<id>`. There is no Edit action yet.
   - Tabs: Overview, Edges and History, a WAI-ARIA tablist (arrow keys, Home and End select a tab).
     The active tab lives only in `?tab=` (`edges`, `history`; none or an unknown value is
-    Overview), replacing the history entry and keeping other parameters. Overview and History say
+    Overview), replacing the history entry and keeping other parameters. Overview says
     "The focus graph is coming with the next release" for now.
   - Edges tab (NFR-006, the list alternative to the focus graph): "Outgoing" and "Incoming" tables
     with Type, To or From (a link to that node's page) and Attributes ("None" when empty), from
@@ -130,6 +130,22 @@ to `/`.
     in one request each. They load only on the Edges tab, after the node has loaded. An empty
     direction says "No outgoing edges" or "No incoming edges". "Loading edges…" while they load;
     "Couldn't load the edges" with "Try again" (both directions) on an error.
+  - History tab (`specs/003_editing-history.md`, SPEC-editing-history-07): the change entries of
+    the node and its edges, newest first, from `GET /api/v1/history?entity=node&environment=&id=`
+    with `limit=50`; "Load more" sends the last page's `next_cursor` as `cursor` and appends the
+    next 50, disabled while it loads and gone once `next_cursor` is null. It loads only on the
+    History tab, after the node has loaded. Each entry shows when (relative, in a `<time>` that
+    can be focused, with the absolute time as its `title` and in its text for screen readers),
+    who (the actor's name, "(service)" for a service account), what ("Updated node", "Created
+    edge depends_on orders-api → payments-db", the edge read from `after`, or `before` when
+    deleted) and the source (`ui`, `api`, `yaml`, `discovery`, `import`). An update adds a Field,
+    Before, After table of the fields that changed: top-level fields as whole values (`tags`
+    included), then attributes key by key as `attributes.<key>`, never `version`, `updated_at` or
+    `created_at`; a string shows as is, any other value as JSON, a missing one as "None"; "No
+    field changes" when nothing else changed. Values are only ever text, never HTML or links, and
+    never logged (NFR-001). "No changes recorded" when empty, "Loading history…" while it loads,
+    "Couldn't load the history" with "Try again" on an error (below the loaded entries when
+    "Load more" fails).
   - States: "Loading <id>…"; "Node <env>/<id> not found" with "Go to the landscape" on a `404`;
     "Couldn't load node <id>" with "Try again" on any other error (never the API's problem text).
 
