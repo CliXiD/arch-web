@@ -70,7 +70,7 @@ function fieldErrors(error: unknown, targets: string[]): Partial<Record<Field, s
   return out;
 }
 
-function FieldMessage({ id, messages }: { id: string; messages: string[] | undefined }) {
+export function FieldMessage({ id, messages }: { id: string; messages: string[] | undefined }) {
   if (!messages) return null;
   return (
     <p id={id} className="text-sm text-red-800">
