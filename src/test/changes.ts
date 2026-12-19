@@ -1,4 +1,12 @@
-import type { ChangeRequest, ChangeRequestDetail, CRSnapshot, Node, RequiredApproval } from "../api/changes";
+import type {
+  ChangeRequest,
+  ChangeRequestDetail,
+  CRCondition,
+  CRSnapshot,
+  CRTimelineEntry,
+  Node,
+  RequiredApproval,
+} from "../api/changes";
 import type { Criticality, Lifecycle } from "../api/impact";
 import { editorMe } from "./fakeAuth";
 
@@ -56,6 +64,7 @@ export const draftCR: ChangeRequestDetail = {
   snapshot: null,
   required_approvals: [],
   conditions: [],
+  timeline: [{ status: "draft", at: "2026-12-01T10:00:00Z", by: "requester-sub", by_name: "requester", note: null }],
 };
 
 /**
@@ -103,6 +112,99 @@ export const submittedCR: ChangeRequestDetail = {
   version: 2,
   snapshot,
   required_approvals: [pendingApproval(), pendingApproval("orders")],
+  timeline: [
+    ...draftCR.timeline,
+    { status: "submitted", at: snapshot.taken_at, by: "requester-sub", by_name: "requester", note: null },
+  ],
+};
+
+/** A condition set by the CAB or a team, not acknowledged yet. */
+export const condition = (id: string, text: string, team?: string): CRCondition => ({
+  id,
+  text,
+  set_by: team === undefined ? "cab" : `${team}-editor`,
+  as: team === undefined ? "cab" : "team",
+  ...(team === undefined ? {} : { team }),
+  acknowledged_by: null,
+  acknowledged_by_name: null,
+  acknowledged_at: null,
+});
+
+const approvedEntry: CRTimelineEntry = {
+  status: "approved",
+  at: "2026-12-03T10:00:00Z",
+  by: "cab-sub",
+  by_name: "cab",
+  note: "Urgent fix",
+};
+
+/** submittedCR approved by the CAB, with two conditions: cab-1 and team-orders-1. */
+export const approvedCR: ChangeRequestDetail = {
+  ...submittedCR,
+  status: "approved",
+  version: 3,
+  required_approvals: [
+    {
+      ...pendingApproval(),
+      status: "approve_with_conditions",
+      decided_by: "cab-sub",
+      decided_by_name: "cab",
+      decided_at: approvedEntry.at,
+      conditions: [{ id: "cab-1", text: "Run the smoke tests" }],
+      reason: "Urgent fix",
+    },
+    {
+      ...pendingApproval("orders"),
+      status: "approve_with_conditions",
+      decided_by: "orders-sub",
+      decided_by_name: "orders-editor",
+      decided_at: "2026-12-02T12:00:00Z",
+      conditions: [{ id: "team-orders-1", text: "Deploy after 18:00" }],
+    },
+  ],
+  conditions: [condition("cab-1", "Run the smoke tests"), condition("team-orders-1", "Deploy after 18:00", "orders")],
+  timeline: [...submittedCR.timeline, approvedEntry],
+};
+
+const implementedAt = "2026-12-04T18:30:00Z";
+
+/** approvedCR marked implemented by the orders editor, both conditions acknowledged. */
+export const implementedCR: ChangeRequestDetail = {
+  ...approvedCR,
+  status: "implemented",
+  version: 4,
+  conditions: approvedCR.conditions.map((c) => ({
+    ...c,
+    acknowledged_by: "orders-sub",
+    acknowledged_by_name: "Orders Editor",
+    acknowledged_at: implementedAt,
+  })),
+  timeline: [
+    ...approvedCR.timeline,
+    { status: "implemented", at: implementedAt, by: "orders-sub", by_name: "Orders Editor", note: null },
+  ],
+};
+
+/** approvedCR marked failed by the orders editor. */
+export const failedCR: ChangeRequestDetail = {
+  ...approvedCR,
+  status: "failed",
+  version: 4,
+  timeline: [
+    ...approvedCR.timeline,
+    { status: "failed", at: implementedAt, by: "orders-sub", by_name: "Orders Editor", note: "Rolled back at 18:40" },
+  ],
+};
+
+/** implementedCR closed by a CAB member. */
+export const closedCR: ChangeRequestDetail = {
+  ...implementedCR,
+  status: "closed",
+  version: 5,
+  timeline: [
+    ...implementedCR.timeline,
+    { status: "closed", at: "2026-12-05T09:00:00Z", by: "cab-sub", by_name: "CAB member", note: null },
+  ],
 };
 
 /** The current orders-api node: owned by orders. */
@@ -128,6 +230,7 @@ export const listItem = (cr: ChangeRequestDetail, changes: Partial<ChangeRequest
   delete item.snapshot;
   delete item.required_approvals;
   delete item.conditions;
+  delete item.timeline;
   return item as ChangeRequest;
 };
 

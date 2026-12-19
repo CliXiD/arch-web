@@ -63,6 +63,20 @@ describe("change requests list", () => {
     expect(listUrls(fetchMock)[0]?.search).toBe("");
   });
 
+  it("filters by the outcome statuses", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubList(() => ({ body: crList }));
+    renderAt("/changes");
+    await screen.findByRole("table");
+
+    const status = screen.getByLabelText("Status");
+    for (const name of ["Implemented", "Failed", "Closed"]) {
+      expect(within(status).getByRole("option", { name })).toBeInTheDocument();
+    }
+    await user.selectOptions(status, "Implemented");
+    await expect.poll(() => listUrls(fetchMock).at(-1)?.href).toBe("http://api.test/api/v1/change-requests?status=implemented");
+  });
+
   it("loads the next page while there is a cursor", async () => {
     const user = userEvent.setup();
     const fetchMock = stubList((url) =>
