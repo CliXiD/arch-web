@@ -15,7 +15,8 @@ const errorClass = "rounded-md border border-red-700 bg-red-50 px-3 py-2 text-sm
  * Delete and its in-page confirmation, which states how many edges go with the node (distinct edge
  * uids, in and out) and deletes with If-Match of the version shown. On success it opens the
  * landscape of the node's environment with `{ deleted: <name> }` as router state; a 412 closes the
- * confirmation and calls onStale. [SPEC-editing-history-04], [SPEC-editing-history-05]
+ * confirmation and calls onStale. The header it sits in must be `relative`: below sm the
+ * confirmation spans that header. [SPEC-editing-history-04], [SPEC-editing-history-05]
  */
 export function DeleteNode({ node, onStale }: { node: Node; onStale: () => void }) {
   const { environment: env, id } = node;
@@ -63,7 +64,9 @@ export function DeleteNode({ node, onStale }: { node: Node; onStale: () => void 
   const forbidden = remove.error instanceof ApiError && remove.error.status === 403 ? remove.error : undefined;
 
   return (
-    <div className="relative">
+    // Below sm the confirmation spans the nearest positioned ancestor (the page header), so it
+    // stays on screen wherever the button wraps; from sm up it hangs under the button's right edge.
+    <div className="sm:relative">
       <button ref={opener} type="button" className={dangerButtonClass} onClick={() => setOpen(true)}>
         Delete
       </button>
@@ -71,7 +74,7 @@ export function DeleteNode({ node, onStale }: { node: Node; onStale: () => void 
         <div
           role="alertdialog"
           aria-labelledby={questionId}
-          className="absolute right-0 top-full z-10 mt-2 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-md border border-slate-200 bg-white p-4 text-sm text-slate-900 shadow-md"
+          className="absolute inset-x-0 top-full z-10 mt-2 flex flex-col gap-3 rounded-md border border-slate-200 bg-white p-4 text-sm text-slate-900 shadow-md sm:left-auto sm:w-80"
           onKeyDown={onKeyDown}
         >
           <p id={questionId} className="font-medium">

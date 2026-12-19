@@ -85,7 +85,7 @@ export function EditNodePage() {
     };
     return (
       <div className="flex flex-col gap-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="relative flex flex-wrap items-start justify-between gap-3">
           <h2 className="text-xl font-semibold">Edit {shown.name}</h2>
           <DeleteNode node={shown} onStale={() => setDeleteStale(true)} />
         </div>
