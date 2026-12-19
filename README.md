@@ -16,7 +16,8 @@ node slice adds `/nodes/new`, a form to create a node, and the landscape's Add n
 slice adds `/nodes/:env/:id/edit`, the same form for an existing node, and Edit, Delete and
 "Owned by <team>" on the node page and the landscape's side panel. The admin slice adds the Admin
 entry, the admin-only `/admin` area and its Teams page at `/admin/teams`, and its Environments page
-at `/admin/environments`.
+at `/admin/environments`. The edge slice adds Add edge, Edit and Delete on the node page's Edges
+tab.
 
 ## Prerequisites
 
@@ -285,6 +286,48 @@ to `/`.
     in one request each. They load only on the Edges tab, after the node has loaded. An empty
     direction says "No outgoing edges" or "No incoming edges". "Loading edges…" while they load;
     "Couldn't load the edges" with "Try again" (both directions) on an error.
+    - Who sees the actions (SPEC-identity-access-05, SPEC-editing-history-03): the users who get
+      the node's Edit and Delete also get an "Add edge" button above Outgoing, and an Actions
+      column on Outgoing with "Edit" and "Delete" on each row, named "Edit <type> edge to <target>"
+      and "Delete <type> edge to <target>" (the type's name from `GET /api/v1/types`, the target's
+      name from `GET /api/v1/graph`; their ids until those answer). Everyone else, and everyone
+      while `GET /api/v1/me` loads or fails, gets none of them. Incoming edges belong to their
+      source's owner: they never have Edit or Delete, and each row says "Managed by <team>" (the
+      source's owner from the graph, the team's name from `GET /api/v1/teams`), or "Managed by the
+      owner of <id>" while the graph is unknown.
+    - Add edge opens a form named "Add edge" above Outgoing; one edge form (add or edit) is open
+      at a time, and Cancel closes it without a request and gives focus back to the button that
+      opened it. "Edge type" lists, by name, every edge type with an allowed pair from the node's
+      kind ("Loading edge types…", "Couldn't load the edge types" with "Try again", or "No edge
+      types start from a <kind> node" without Save). "Target node" is a combobox (arrow keys,
+      Enter, Escape), disabled with "Choose an edge type first" until a type is chosen; it sends
+      `GET /api/v1/nodes?environment=<env>&kind=<kind>&q=&limit=20` once per target kind the
+      type allows from the node's kind, merges the answers (by name, then id, at most 20) and
+      offers each node's name, id and type ("Searching…", "Couldn't search nodes", "No matching
+      nodes"). A chosen node shows as "<name> (<id>)"; a type change clears a target of a kind the
+      new type doesn't allow. The type's attribute fields follow, as on the node form. Save sends
+      `POST /api/v1/edges` with `environment`, `type`, `from` (this node), `to` and the set
+      `attributes`; without a type or a target it says "Choose an edge type" or "Choose a target
+      node" and sends nothing.
+    - Errors, as on the node form: a `422`'s errors by field (`body.type`, `body.to`,
+      `body.attributes.<name>`) and in a "Fix these fields" summary, others as text; a secret's
+      fixed message instead of the API's; a `409` "This edge already exists" at Target node; a
+      `403` its detail (or "You can't change this node's edges"); anything else "Couldn't add the
+      edge" or "Couldn't save the edge". No value is ever shown in an error or logged (NFR-001).
+    - Edit opens the same form, named "Edit <type> edge to <target>", with Edge type and Target
+      node read-only and the attributes from the edge. Save sends `PATCH /api/v1/edges/{uid}` with
+      `If-Match: "<version>"` and every attribute, the ones the form can't render unchanged.
+    - Delete opens an `alertdialog` under the row, "Delete the <type> edge to <target>?", with
+      focus on "Cancel"; Cancel or Escape closes it and gives focus back to the row's Delete.
+      Confirming sends `DELETE /api/v1/edges/{uid}` with `If-Match: "<version>"`, disabled while
+      it runs; a `204` closes it and moves focus to "Add edge". A `403` shows its detail (or "You
+      can't delete this edge"), anything else but a `412` "Couldn't delete the edge".
+    - Stale (SPEC-editing-history-05): a `412` on an edit or a delete closes the form or dialog
+      and shows "Someone else changed this edge since you opened it." with "Reload", which loads
+      both directions again and, for an edit, reopens the form with the edge's newer values and
+      version (unsaved input is discarded).
+    - After a create, update or delete, the app refetches the environment's edges (both
+      directions, on every node page), its landscape graph, the focus graphs and the History tabs.
   - History tab (`specs/003_editing-history.md`, SPEC-editing-history-07): the change entries of
     the node and its edges, newest first, from `GET /api/v1/history?entity=node&environment=&id=`
     with `limit=50`; "Load more" sends the last page's `next_cursor` as `cursor` and appends the

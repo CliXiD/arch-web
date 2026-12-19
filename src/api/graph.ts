@@ -50,6 +50,24 @@ export function useNodeTypes() {
   });
 }
 
+/**
+ * Every edge type of GET /api/v1/types, owned_by included, for editing edges; shares the cache with
+ * useNodeTypes and useEdgeTypes.
+ */
+export function useAllEdgeTypes() {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["types"],
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET("/api/v1/types", { signal });
+      if (!data) throw new ApiError(response.status, typeof error?.type === "string" ? error.type : undefined);
+      return data;
+    },
+    select: (types) => types.edge_types,
+    retry: false,
+  });
+}
+
 /** GET /api/v1/teams. */
 export function useTeams() {
   const api = useApi();
