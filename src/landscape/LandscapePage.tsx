@@ -13,7 +13,7 @@ import { type Highlight, LandscapeCanvas, type OpenNode } from "./LandscapeCanva
 import { LandscapeFilters } from "./LandscapeFilters";
 import { LandscapeList } from "./LandscapeList";
 import { type Layer, layerGraph, layers, readLayer } from "./layers";
-import { NodePanel } from "./NodePanel";
+import { linkClass, NodePanel } from "./NodePanel";
 import { NodeSearch } from "./NodeSearch";
 import { focusPath } from "./paths";
 
@@ -255,7 +255,7 @@ export function LandscapePage() {
       <div className="flex flex-col items-start gap-2">
         <p>Nothing modelled in {env} yet</p>
         {addNode && (
-          <Link to={addNode} className="text-sm underline">
+          <Link to={addNode} className={`${linkClass} text-sm`}>
             Add a node
           </Link>
         )}
