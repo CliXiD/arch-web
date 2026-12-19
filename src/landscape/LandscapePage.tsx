@@ -11,6 +11,7 @@ import { toLabels } from "./labels";
 import { type Highlight, LandscapeCanvas, type OpenNode } from "./LandscapeCanvas";
 import { LandscapeFilters } from "./LandscapeFilters";
 import { LandscapeList } from "./LandscapeList";
+import { type Layer, layerGraph, layers, readLayer } from "./layers";
 import { NodePanel } from "./NodePanel";
 import { NodeSearch } from "./NodeSearch";
 import { focusPath } from "./paths";
@@ -22,6 +23,12 @@ const toggleOn = "bg-slate-900 text-white";
 const toggleOff = "bg-white text-slate-900 hover:bg-slate-100";
 
 type View = "graph" | "list";
+
+/** The Layer control's options: All (no layer), then each layer. [SPEC-landscape-view-06] */
+const layerOptions: [Layer | null, string][] = [
+  [null, "All"],
+  ...layers.map((l): [Layer, string] => [l.value, l.label]),
+];
 
 /** The selected node, and the element focus returns to; it holds only for the env and view it was chosen in. */
 type Selection = { env: string; view: View; id: string; opener: HTMLElement };
@@ -52,28 +59,33 @@ function Loading() {
 }
 
 /**
- * The search box and the filters, then the canvas or the tables of the nodes the filters keep, and the
- * selected node's details beside them. Type and team names come once /types and /teams answer, their
- * ids until then, the same in all of them. [SPEC-landscape-view-03], [SPEC-landscape-view-04],
- * [SPEC-landscape-view-05]
+ * The search box and the filters, then the canvas or the tables of the nodes the filters and then the
+ * layer keep, and the selected node's details beside them. A node with links to nodes the layer hides
+ * shows their count. Type and team names come once /types and /teams answer, their ids until then, the
+ * same in all of them. [SPEC-landscape-view-03], [SPEC-landscape-view-04], [SPEC-landscape-view-05],
+ * [SPEC-landscape-view-06]
  */
 function Landscape({
   graph: all,
   env,
   view,
   filters,
+  layer,
   q,
   onToggleFilter,
   onClearFilters,
+  onLayer,
   onQuery,
 }: {
   graph: Graph;
   env: string;
   view: View;
   filters: Filters;
+  layer: Layer | null;
   q: string;
   onToggleFilter: (key: FilterKey, value: string) => void;
   onClearFilters: () => void;
+  onLayer: (layer: Layer | null) => void;
   onQuery: (q: string) => void;
 }) {
   const navigate = useNavigate();
@@ -81,8 +93,10 @@ function Landscape({
   const teams = useTeams();
   const labels = useMemo(() => toLabels(nodeTypes.data ?? [], teams.data ?? []), [nodeTypes.data, teams.data]);
   const options = useMemo(() => filterOptions(all, labels), [all, labels]);
-  const graph = useMemo(() => filterGraph(all, filters), [all, filters]);
-  const flow = useMemo(() => toLandscapeFlow(graph, labels), [graph, labels]);
+  const filtered = useMemo(() => filterGraph(all, filters), [all, filters]);
+  // The layer after the filters: a node a filter hides adds nothing to any hidden-link count.
+  const { graph, hiddenLinks } = useMemo(() => layerGraph(filtered, layer), [filtered, layer]);
+  const flow = useMemo(() => toLandscapeFlow(graph, labels, hiddenLinks), [graph, labels, hiddenLinks]);
   const [selected, setSelected] = useState<Selection | null>(null);
   const [found, setFound] = useState<Found | null>(null);
   // Focused on close when the opener is gone, e.g. a canvas node culled after a pan.
@@ -96,7 +110,7 @@ function Landscape({
       : undefined;
   if (selected && !node) setSelected(null);
 
-  // The same for the search result, against the nodes the filters keep.
+  // The same for the search result, against the nodes the filters and the layer keep.
   const highlight =
     found && found.env === env && found.view === view && graph.nodes.some((n) => n.id === found.id) ? found : null;
   if (found && !highlight) setFound(null);
@@ -112,9 +126,27 @@ function Landscape({
 
   let content: ReactNode;
   if (graph.nodes.length === 0) {
-    content = <p className="flex-1">No nodes match these filters</p>;
+    content = (
+      <div className="flex flex-1 items-center gap-3">
+        <p>No nodes match these filters</p>
+        {layer !== null && (
+          <button type="button" className={buttonClass} onClick={() => onLayer(null)}>
+            Show all layers
+          </button>
+        )}
+      </div>
+    );
   } else if (view === "list") {
-    content = <LandscapeList ref={nodesTable} graph={graph} labels={labels} highlight={highlight} onOpen={onOpen} />;
+    content = (
+      <LandscapeList
+        ref={nodesTable}
+        graph={graph}
+        labels={labels}
+        hiddenLinks={hiddenLinks}
+        highlight={highlight}
+        onOpen={onOpen}
+      />
+    );
   } else {
     content = <LandscapeCanvas ref={canvas} flow={flow} highlight={highlight} onOpen={onOpen} onFocus={onFocus} />;
   }
@@ -132,10 +164,11 @@ function Landscape({
 }
 
 /**
- * / and /landscape?env=&view=&kind=&type=&owner=&tag=&q=: one environment's whole graph on a canvas,
- * the first environment when env is missing; with view=list, as two tables. kind, type, owner and tag
- * repeat once per selected value; q is the search text. [SPEC-landscape-view-01],
- * [SPEC-landscape-view-02], [SPEC-landscape-view-03], [SPEC-landscape-view-04], [SPEC-landscape-view-08]
+ * / and /landscape?env=&view=&kind=&type=&owner=&tag=&layer=&q=: one environment's whole graph on a
+ * canvas, the first environment when env is missing; with view=list, as two tables. kind, type, owner
+ * and tag repeat once per selected value; layer shows one layer's nodes (All when missing or unknown);
+ * q is the search text. [SPEC-landscape-view-01], [SPEC-landscape-view-02], [SPEC-landscape-view-03],
+ * [SPEC-landscape-view-04], [SPEC-landscape-view-06], [SPEC-landscape-view-08]
  */
 export function LandscapePage() {
   const [params, setParams] = useSearchParams();
@@ -147,6 +180,8 @@ export function LandscapePage() {
   // Only the filter parameters: typing a search keeps the filtered graph, so the canvas isn't laid out again.
   const filterQuery = new URLSearchParams(filterKeys.flatMap((k) => params.getAll(k).map((v) => [k, v]))).toString();
   const filters = useMemo(() => readFilters(new URLSearchParams(filterQuery)), [filterQuery]);
+  // A string or null like filterQuery, so typing a search keeps the layered graph and its layout.
+  const layer = readLayer(params);
   const graph = useGraph(env);
 
   const unknown =
@@ -170,6 +205,13 @@ export function LandscapePage() {
     setParams((p) => {
       if (p.getAll(key).includes(value)) p.delete(key, value);
       else p.append(key, value);
+      return p;
+    });
+
+  const onLayer = (next: Layer | null) =>
+    setParams((p) => {
+      if (next === null) p.delete("layer");
+      else p.set("layer", next);
       return p;
     });
 
@@ -212,9 +254,11 @@ export function LandscapePage() {
         env={env}
         view={view}
         filters={filters}
+        layer={layer}
         q={q}
         onToggleFilter={onToggleFilter}
         onClearFilters={onClearFilters}
+        onLayer={onLayer}
         onQuery={onQuery}
       />
     );
@@ -238,6 +282,19 @@ export function LandscapePage() {
                 aria-pressed={view === value}
                 className={`${toggleClass} ${view === value ? toggleOn : toggleOff}`}
                 onClick={() => onView(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div role="group" aria-label="Layer" className="flex rounded-md border border-slate-300">
+            {layerOptions.map(([value, label]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={layer === value}
+                className={`${toggleClass} ${layer === value ? toggleOn : toggleOff}`}
+                onClick={() => onLayer(value)}
               >
                 {label}
               </button>

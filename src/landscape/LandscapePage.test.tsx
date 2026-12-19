@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { editorMe, fakeAuthClient, type Reply, requestedUrls, stubApi, testConfig, testUser } from "../test/fakeAuth";
 import { environments } from "../test/impact";
-import { devGraph, landscapeTypes, teams } from "../test/landscape";
+import { devGraph, landscapeTypes, layeredGraph, teams } from "../test/landscape";
 import { ordersApi } from "../test/nodes";
 
 // ELK runs in a web worker, which jsdom lacks: the canvas keeps the grid from toLandscapeFlow.
@@ -860,5 +860,257 @@ describe("landscape filters", () => {
 
     expect(screen.getByRole("button", { name: "Web shop" }).closest("tr")).not.toHaveAttribute("aria-current");
     delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+});
+
+describe("landscape layers", () => {
+  const layerGroup = () => screen.getByRole("group", { name: "Layer" });
+  const layerButton = (name: string) => within(layerGroup()).getByRole("button", { name });
+  const nodeNames = (table: HTMLElement) =>
+    within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) => within(r).getAllByRole("cell")[0]!.textContent);
+  const canvasNames = () =>
+    [...screen.getByRole("region", { name: "Landscape graph" }).querySelectorAll(".react-flow__node")].map(
+      (n) => n.getAttribute("aria-label")?.split(",")[0],
+    );
+
+  it("shows All, Business, Application, Infrastructure and Network, with All pressed by default", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev");
+    await canvasNode("Web shop");
+
+    const buttons = within(layerGroup()).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(["All", "Business", "Application", "Infrastructure", "Network"]);
+    expect(layerButton("All")).toHaveAttribute("aria-pressed", "true");
+    for (const b of buttons.slice(1)) expect(b).toHaveAttribute("aria-pressed", "false");
+    expect(query().has("layer")).toBe(false);
+  });
+
+  it("shows only the Application layer's nodes and the edges between them, on the canvas and in the list", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    const graph = renderAt("/landscape?env=dev");
+    await canvasNode("Web shop");
+
+    await userEvent.click(layerButton("Application"));
+    await waitFor(() => expect(canvasNames()).toEqual(["Web shop", "Orders API"]));
+    const region = screen.getByRole("region", { name: "Landscape graph" });
+    await waitFor(() => expect(region.querySelectorAll(".react-flow__edge")).toHaveLength(1));
+    expect(within(region).getByLabelText("Web shop calls Orders API")).toBeInTheDocument();
+    expect(within(region).queryByLabelText(/runs_on|stores_data_in/)).not.toBeInTheDocument();
+    graph.unmount();
+
+    renderAt("/landscape?env=dev&view=list&layer=application");
+    expect(nodeNames(await screen.findByRole("table", { name: "Nodes" }))).toEqual(["Web shop", "Orders API"]);
+    const edgeRows = within(screen.getByRole("table", { name: "Edges" })).getAllByRole("row").slice(1);
+    expect(edgeRows.map((r) => within(r).getAllByRole("cell")[0]!.textContent)).toEqual(["calls"]);
+  });
+
+  it("shows team nodes under Business, network nodes under Network, and external nodes only under All", async () => {
+    stubLandscape(() => ({ body: layeredGraph }));
+    renderAt("/landscape?env=dev&view=list");
+    const nodes = () => nodeNames(screen.getByRole("table", { name: "Nodes" }));
+    await screen.findByRole("table", { name: "Nodes" });
+    expect(nodes()).toContain("Payment provider");
+
+    await userEvent.click(layerButton("Business"));
+    expect(nodes()).toEqual(["Shop"]);
+    await userEvent.click(layerButton("Network"));
+    expect(nodes()).toEqual(["Dev VPC"]);
+    await userEvent.click(layerButton("Infrastructure"));
+    expect(nodes()).toEqual(["EKS dev"]);
+    await userEvent.click(layerButton("Application"));
+    expect(nodes()).toEqual(["Web shop"]);
+    await userEvent.click(layerButton("All"));
+    expect(nodes()).toEqual(["Web shop", "EKS dev", "Shop", "Dev VPC", "Payment provider"]);
+  });
+
+  it("announces and badges each node's links to nodes the layer hides, counting both directions", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    const application = renderAt("/landscape?env=dev&layer=application");
+    const region = await screen.findByRole("region", { name: "Landscape graph" });
+
+    const ordersApi = await within(region).findByLabelText(
+      "Orders API, application Service, owner orders, 2 hidden links",
+    );
+    const badge = within(ordersApi).getByText("+2");
+    expect(badge).toHaveAttribute("aria-hidden", "true");
+    expect(badge).toHaveAttribute("title", "2 hidden links");
+    const webShop = await within(region).findByLabelText("Web shop, application Service, owner Shop team");
+    expect(within(webShop).queryByText(/^\+/)).not.toBeInTheDocument();
+    application.unmount();
+
+    renderAt("/landscape?env=dev&layer=infrastructure");
+    const infra = await screen.findByRole("region", { name: "Landscape graph" });
+    const eksDev = "EKS dev, infrastructure Kubernetes cluster, owner Platform team, 1 hidden link";
+    expect(await within(infra).findByLabelText(eksDev)).toHaveTextContent("+1");
+    const ordersDb = "Orders DB, infrastructure database, owner orders, 1 hidden link";
+    expect(await within(infra).findByLabelText(ordersDb)).toHaveTextContent("+1");
+  });
+
+  it("shows the badge when only icons show", async () => {
+    const many = Array.from({ length: 501 }, (_, i) => ({
+      id: `n${i}`,
+      kind: "application" as const,
+      type: "service",
+      name: `Node ${i}`,
+      owner: "shop",
+      tags: [],
+    }));
+    stubLandscape(() => ({ body: { ...devGraph, nodes: [...devGraph.nodes, ...many] } }));
+    renderAt("/landscape?env=dev&layer=application");
+
+    const region = await screen.findByRole("region", { name: "Landscape graph" });
+    const ordersApi = await within(region).findByLabelText(/^Orders API, .*, 2 hidden links$/);
+    await waitFor(() => expect(ordersApi).not.toHaveTextContent("Orders API"));
+    expect(within(ordersApi).getByText("+2")).toHaveAttribute("title", "2 hidden links");
+  });
+
+  it("adds a Hidden links column to the Nodes table under a layer, and none under All", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev&view=list&layer=application");
+    const nodes = await screen.findByRole("table", { name: "Nodes" });
+
+    expect(within(nodes).getByRole("columnheader", { name: "Hidden links" })).toBeInTheDocument();
+    const counts = within(nodes)
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) => {
+        const cells = within(r).getAllByRole("cell");
+        return [cells[0]!.textContent, cells.at(-1)!.textContent];
+      });
+    expect(counts).toEqual([
+      ["Web shop", "0"],
+      ["Orders API", "2"],
+    ]);
+
+    await userEvent.click(layerButton("All"));
+    const all = screen.getByRole("table", { name: "Nodes" });
+    expect(within(all).queryByRole("columnheader", { name: "Hidden links" })).not.toBeInTheDocument();
+    expect(
+      within(all)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["Name", "Id", "Kind", "Type", "Owner", "Tags"]);
+  });
+
+  it("sets layer= as a new history entry, All removes it, and a reload keeps it", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    const first = renderAt("/landscape?env=dev");
+    await canvasNode("Web shop");
+    const entries = window.history.length;
+
+    await userEvent.click(layerButton("Network"));
+    expect(window.location.search).toBe("?env=dev&layer=network");
+    expect(window.history.length).toBe(entries + 1);
+    expect(layerButton("Network")).toHaveAttribute("aria-pressed", "true");
+    expect(layerButton("All")).toHaveAttribute("aria-pressed", "false");
+
+    await userEvent.click(layerButton("All"));
+    expect(window.location.search).toBe("?env=dev");
+    expect(window.history.length).toBe(entries + 2);
+    first.unmount();
+
+    const reload = renderAt("/landscape?env=dev&layer=application");
+    await canvasNode("Orders API");
+    expect(layerButton("Application")).toHaveAttribute("aria-pressed", "true");
+    expect(canvasNames()).toEqual(["Web shop", "Orders API"]);
+    reload.unmount();
+
+    renderAt("/landscape?env=dev&layer=bogus");
+    await canvasNode("EKS dev");
+    expect(layerButton("All")).toHaveAttribute("aria-pressed", "true");
+    expect(canvasNames()).toHaveLength(4);
+  });
+
+  it("applies the filters first, keeps the layer on Clear filters, and the rest on a layer change", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev&layer=application&owner=orders");
+    const region = await screen.findByRole("region", { name: "Landscape graph" });
+
+    // EKS dev is hidden by the owner filter, so only Orders DB counts.
+    expect(
+      await within(region).findByLabelText("Orders API, application Service, owner orders, 1 hidden link"),
+    ).toHaveTextContent("+1");
+    await waitFor(() => expect(canvasNames()).toEqual(["Orders API"]));
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(query().get("layer")).toBe("application");
+    expect(query().has("owner")).toBe(false);
+    await waitFor(() => expect(canvasNames()).toEqual(["Web shop", "Orders API"]));
+
+    const owner = screen.getByRole("group", { name: "Owner team" });
+    await userEvent.click(within(owner).getByRole("checkbox", { name: "orders" }));
+    await userEvent.click(within(screen.getByRole("group", { name: "View" })).getByRole("button", { name: "List" }));
+    await userEvent.type(searchBox(), "api");
+    await userEvent.click(layerButton("Infrastructure"));
+    expect(window.location.search).toBe("?env=dev&layer=infrastructure&owner=orders&view=list&q=api");
+    expect(nodeNames(screen.getByRole("table", { name: "Nodes" }))).toEqual(["Orders DB"]);
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Environment" }), "prod");
+    await waitFor(() => expect(query().get("env")).toBe("prod"));
+    expect(query().get("layer")).toBe("infrastructure");
+  });
+
+  it("searches only the nodes the layer shows", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev&layer=application");
+    await canvasNode("Orders API");
+
+    await userEvent.type(searchBox(), "orders");
+    expect(optionNames()).toEqual(["Orders APIorders-api"]);
+  });
+
+  it("closes the details when the layer hides their node", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev");
+
+    fireEvent.click(await canvasNode("Orders API"));
+    await screen.findByRole("dialog", { name: "Orders API" });
+    await userEvent.click(layerButton("Application"));
+    expect(screen.getByRole("dialog", { name: "Orders API" })).toBeInTheDocument();
+    await userEvent.click(layerButton("Infrastructure"));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("drops the search highlight when the layer hides its node", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev&view=list");
+    await screen.findByRole("table", { name: "Nodes" });
+
+    await userEvent.type(searchBox(), "web");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    expect(screen.getByRole("button", { name: "Web shop" }).closest("tr")).toHaveAttribute("aria-current", "true");
+    await userEvent.click(layerButton("Infrastructure"));
+    await userEvent.click(layerButton("All"));
+
+    expect(screen.getByRole("button", { name: "Web shop" }).closest("tr")).not.toHaveAttribute("aria-current");
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it("says no nodes match, and Show all layers removes the layer and shows them again", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev&kind=application&layer=network");
+
+    expect(await screen.findByText("No nodes match these filters")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Landscape graph" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show all layers" }));
+
+    expect(window.location.search).toBe("?env=dev&kind=application");
+    await canvasNode("Web shop");
+    expect(canvasNames()).toEqual(["Web shop", "Orders API"]);
+    expect(screen.queryByRole("button", { name: "Show all layers" })).not.toBeInTheDocument();
+  });
+
+  it("offers no Show all layers when only the filters leave no nodes", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev&kind=nothing");
+
+    expect(await screen.findByText("No nodes match these filters")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show all layers" })).not.toBeInTheDocument();
   });
 });

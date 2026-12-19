@@ -35,6 +35,32 @@ describe("toLandscapeFlow", () => {
     expect(byId.get("eks-dev")!.ariaLabel).toBe("EKS dev, infrastructure k8s-cluster, owner platform");
   });
 
+  it.each([
+    { count: 2, suffix: ", 2 hidden links" },
+    { count: 1, suffix: ", 1 hidden link" },
+  ])("carries a hidden-link count of $count and announces it", ({ count, suffix }) => {
+    const { nodes } = toLandscapeFlow(devGraph, names, new Map([["orders-api", count]]));
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+
+    expect(byId.get("orders-api")!.data).toEqual({
+      kind: "application",
+      name: "Orders API",
+      typeLabel: "Service",
+      ownerLabel: "Orders team",
+      hiddenLinks: count,
+    });
+    expect(byId.get("orders-api")!.ariaLabel).toBe(`Orders API, application Service, owner Orders team${suffix}`);
+    expect(byId.get("web-shop")!.data).not.toHaveProperty("hiddenLinks");
+    expect(byId.get("web-shop")!.ariaLabel).toBe("Web shop, application Service, owner shop");
+  });
+
+  it("keeps the data and label of a node with a count of 0 or without counts", () => {
+    const counted = toLandscapeFlow(devGraph, names, new Map([["orders-api", 0]])).nodes;
+    const plain = toLandscapeFlow(devGraph, names).nodes;
+    expect(counted).toEqual(plain);
+    expect(plain.every((n) => !("hiddenLinks" in n.data))).toBe(true);
+  });
+
   it("places nodes on a grid before the layout", () => {
     const { nodes } = toLandscapeFlow(devGraph, names);
     expect(new Set(nodes.map((n) => `${n.position.x},${n.position.y}`)).size).toBe(nodes.length);

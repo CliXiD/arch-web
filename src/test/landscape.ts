@@ -56,3 +56,24 @@ export const teams = {
     { id: "platform", name: "Platform team", created_at: "2026-01-01T00:00:00Z" },
   ],
 };
+
+/**
+ * One node of every kind: Web shop is owned by the Shop team, routes via the dev VPC and calls the
+ * Payment provider, an external system.
+ */
+export const layeredGraph: Graph = {
+  environment: "dev",
+  nodes: [
+    node("web-shop", "Web shop", "application", "service", "shop"),
+    node("dev-eks", "EKS dev", "infrastructure", "k8s-cluster", "platform"),
+    node("shop-team", "Shop", "team", "team", "shop"),
+    node("dev-vpc", "Dev VPC", "network", "vpc", "platform"),
+    node("payments", "Payment provider", "external", "saas", "shop"),
+  ],
+  edges: [
+    { uid: "uid-owned", type: "owned_by", from: "web-shop", to: "shop-team", attributes: {} },
+    { uid: "uid-routes", type: "routes_via", from: "web-shop", to: "dev-vpc", attributes: {} },
+    { uid: "uid-pays", type: "calls", from: "web-shop", to: "payments", attributes: {} },
+    { uid: "uid-eks-vpc", type: "routes_via", from: "dev-eks", to: "dev-vpc", attributes: {} },
+  ],
+};

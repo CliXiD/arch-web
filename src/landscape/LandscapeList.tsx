@@ -19,16 +19,20 @@ const nameClass =
  * the canvas ([SPEC-landscape-view-08], [NFR-006]). A node's name opens its details through onOpen.
  * ref is the Nodes table, focused when the name that opened the details is gone. The highlighted
  * node's row is marked current and scrolled into view each time it is chosen. [SPEC-landscape-view-03]
+ * With hiddenLinks (a layer is chosen), the Nodes table ends with a Hidden links column: each node's
+ * count of links to nodes the layer hides, 0 when it has none. [SPEC-landscape-view-06]
  */
 export function LandscapeList({
   graph,
   labels,
+  hiddenLinks,
   highlight,
   onOpen,
   ref,
 }: {
   graph: Graph;
   labels: Labels;
+  hiddenLinks?: Map<string, number>;
   highlight: Highlight | null;
   onOpen: OpenNode;
   ref?: Ref<HTMLTableElement>;
@@ -47,7 +51,7 @@ export function LandscapeList({
         <caption className={captionClass}>Nodes</caption>
         <thead>
           <tr>
-            {["Name", "Id", "Kind", "Type", "Owner", "Tags"].map((h) => (
+            {["Name", "Id", "Kind", "Type", "Owner", "Tags", ...(hiddenLinks ? ["Hidden links"] : [])].map((h) => (
               <th key={h} scope="col" className={thClass}>
                 {h}
               </th>
@@ -72,6 +76,7 @@ export function LandscapeList({
               <td className={tdClass}>{labels.type(n.type)}</td>
               <td className={tdClass}>{labels.team(n.owner)}</td>
               <td className={tdClass}>{n.tags.join(", ")}</td>
+              {hiddenLinks && <td className={tdClass}>{hiddenLinks.get(n.id) ?? 0}</td>}
             </tr>
           ))}
         </tbody>
