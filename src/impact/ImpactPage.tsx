@@ -6,6 +6,7 @@ import { ApiError } from "../api/me";
 import { buttonClass } from "../components/StatusMessage";
 import { ImpactCanvas } from "./ImpactCanvas";
 import { ImpactList } from "./ImpactList";
+import { impactPath } from "./paths";
 
 const depths = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const selectClass = "rounded-md border border-slate-300 bg-white px-2 py-1 text-sm";
@@ -112,7 +113,7 @@ export function ImpactPage() {
 
   const onEnvironment = (next: string) => {
     setSwitched(true);
-    void navigate(`/impact/${encodeURIComponent(next)}/${encodeURIComponent(id)}`);
+    void navigate(impactPath(next, id));
   };
   const onToggle = (edgeType: string) =>
     setUnchecked((u) => (u.includes(edgeType) ? u.filter((t) => t !== edgeType) : [...u, edgeType]));
@@ -152,7 +153,7 @@ export function ImpactPage() {
         </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <ImpactCanvas impact={impact.data} />
+          <ImpactCanvas impact={impact.data} env={env} />
           <ImpactList impact={impact.data} env={env} />
         </div>
       )}

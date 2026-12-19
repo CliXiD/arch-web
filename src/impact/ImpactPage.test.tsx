@@ -1,10 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../App";
 import { editorMe, fakeAuthClient, type Reply, requestedUrls, stubApi, testConfig, testUser } from "../test/fakeAuth";
-import { environments, ordersApiImpact, types } from "../test/impact";
+import { environments, ordersApiImpact, ordersDbImpact, types } from "../test/impact";
 import { retiredClass } from "./criticality";
 
 // ELK runs in a web worker, which jsdom lacks: the canvas keeps the positions from toFlow.
@@ -27,7 +27,7 @@ const notFound: Reply = {
   body: { type: "/problems/not-found", title: "Not Found", status: 404, detail: "node not found" },
 };
 
-/** Stubs /me, /environments, /types and the impact of every path with impact(url). */
+/** Stubs /me, /environments, /types, the impact of orders-api with impact(url), and orders-db in prod. */
 function stubImpact(impact: (url: URL) => Reply | Promise<Reply>) {
   return stubApi({
     "/api/v1/me": { body: editorMe },
@@ -36,6 +36,7 @@ function stubImpact(impact: (url: URL) => Reply | Promise<Reply>) {
     "/api/v1/impact/prod/orders-api": impact,
     "/api/v1/impact/dev/orders-api": impact,
     "/api/v1/impact/uat/orders-api": impact,
+    "/api/v1/impact/prod/orders-db": { body: ordersDbImpact },
   });
 }
 
@@ -259,5 +260,140 @@ describe("impact page", () => {
 
     await userEvent.click(within(alert).getByRole("link", { name: "Back to home" }));
     expect(await screen.findByText("The landscape is coming soon.")).toBeInTheDocument();
+  });
+
+  describe("Show impact", () => {
+    const ordersDbNode = "Orders DB, downstream, distance 1, criticality Critical";
+    const ordersApiRoot = "Orders API, selected node, criticality Not set";
+
+    async function openAt(label: string) {
+      const graph = await screen.findByRole("region", { name: "Impact graph" });
+      const node = await within(graph).findByLabelText(label);
+      const allowed = fireEvent.contextMenu(node, { clientX: 120, clientY: 80 });
+      return { graph, node, allowed, menu: await screen.findByRole("menu") };
+    }
+
+    it("opens a menu with Show impact of the right-clicked node instead of the browser's menu", async () => {
+      stubImpact(() => ({ body: ordersApiImpact }));
+      renderAt("/impact/prod/orders-api");
+
+      const graph = await screen.findByRole("region", { name: "Impact graph" });
+      const node = await within(graph).findByLabelText(ordersDbNode);
+      const prevented: boolean[] = [];
+      const onContextMenu = (e: Event) => prevented.push(e.defaultPrevented);
+      window.addEventListener("contextmenu", onContextMenu);
+      // A real pointer: user-event refuses an element with pointer-events: none, as a browser would.
+      await userEvent.pointer({ keys: "[MouseRight]", target: node, coords: { clientX: 120, clientY: 80 } });
+      window.removeEventListener("contextmenu", onContextMenu);
+      expect(prevented).toEqual([true]);
+
+      const menu = screen.getByRole("menu");
+      expect(graph).toContainElement(menu);
+      expect(menu).toHaveStyle({ left: "120px", top: "80px" });
+      const item = within(menu).getByRole("menuitem", { name: "Show impact of Orders DB" });
+      expect(item).toHaveTextContent("Show impact");
+      expect(item).not.toHaveAttribute("aria-disabled");
+      await waitFor(() => expect(item).toHaveFocus());
+    });
+
+    it("disables Show impact on the selected node", async () => {
+      const fetchMock = stubImpact(() => ({ body: ordersApiImpact }));
+      renderAt("/impact/prod/orders-api");
+
+      const { menu } = await openAt(ordersApiRoot);
+      const item = within(menu).getByRole("menuitem", { name: "Show impact of Orders API" });
+      expect(item).toHaveAttribute("aria-disabled", "true");
+      const calls = impactUrls(fetchMock).length;
+
+      await userEvent.click(item);
+      await userEvent.keyboard("{Enter}");
+      expect(window.location.pathname).toBe("/impact/prod/orders-api");
+      expect(impactUrls(fetchMock)).toHaveLength(calls);
+    });
+
+    it("closes on Escape with focus back on the node, and on a pointerdown outside", async () => {
+      stubImpact(() => ({ body: ordersApiImpact }));
+      renderAt("/impact/prod/orders-api");
+
+      const { node } = await openAt(ordersDbNode);
+      await waitFor(() => expect(screen.getByRole("menuitem", { name: "Show impact of Orders DB" })).toHaveFocus());
+      await userEvent.keyboard("{Escape}");
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      expect(node).toHaveFocus();
+
+      await openAt(ordersDbNode);
+      fireEvent.pointerDown(screen.getByRole("region", { name: "Upstream (impacted)" }));
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      expect(window.location.pathname).toBe("/impact/prod/orders-api");
+    });
+
+    it("opens the node's impact on Enter, and Back returns to the previous node", async () => {
+      const fetchMock = stubImpact(() => ({ body: ordersApiImpact }));
+      renderAt("/impact/prod/orders-api");
+
+      const { menu } = await openAt(ordersDbNode);
+      await waitFor(() => expect(within(menu).getByRole("menuitem")).toHaveFocus());
+      await userEvent.keyboard("{Enter}");
+
+      const graph = await screen.findByRole("region", { name: "Impact graph" });
+      expect(await within(graph).findByLabelText("Orders DB, selected node, criticality Critical")).toBeInTheDocument();
+      expect(window.location.pathname).toBe("/impact/prod/orders-db");
+      expect(impactUrls(fetchMock).at(-1)!.pathname).toBe("/api/v1/impact/prod/orders-db");
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+      act(() => window.history.back());
+      expect(
+        await within(await screen.findByRole("region", { name: "Impact graph" })).findByLabelText(ordersApiRoot),
+      ).toBeInTheDocument();
+      expect(window.location.pathname).toBe("/impact/prod/orders-api");
+    });
+
+    it("opens the node's impact on a click, keeping the maximum depth", async () => {
+      const fetchMock = stubImpact(() => ({ body: ordersApiImpact }));
+      renderAt("/impact/prod/orders-api");
+      await screen.findByRole("region", { name: "Impact graph" });
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Maximum depth" }), "2");
+      await waitFor(() => expect(impactUrls(fetchMock).at(-1)!.searchParams.get("max_depth")).toBe("2"));
+
+      const { menu } = await openAt(ordersDbNode);
+      await userEvent.click(within(menu).getByRole("menuitem", { name: "Show impact of Orders DB" }));
+
+      const graph = await screen.findByRole("region", { name: "Impact graph" });
+      expect(await within(graph).findByLabelText("Orders DB, selected node, criticality Critical")).toBeInTheDocument();
+      expect(window.location.pathname).toBe("/impact/prod/orders-db");
+      const last = impactUrls(fetchMock).at(-1)!;
+      expect(last.pathname).toBe("/api/v1/impact/prod/orders-db");
+      expect(last.searchParams.get("max_depth")).toBe("2");
+      expect(screen.getByRole("combobox", { name: "Maximum depth" })).toHaveValue("2");
+    });
+
+    it("opens no menu and stays on the page on a left-click", async () => {
+      stubImpact(() => ({ body: ordersApiImpact }));
+      renderAt("/impact/prod/orders-api");
+      const graph = await screen.findByRole("region", { name: "Impact graph" });
+
+      // A click alone: d3-zoom's mousedown handler needs event.view, which jsdom's mouse events lack.
+      fireEvent.click(await within(graph).findByLabelText(ordersDbNode));
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      expect(window.location.pathname).toBe("/impact/prod/orders-api");
+    });
+
+    it("links each upstream and downstream name to its impact", async () => {
+      const fetchMock = stubImpact(() => ({ body: ordersApiImpact }));
+      renderAt("/impact/prod/orders-api");
+
+      const upstream = await screen.findByRole("region", { name: "Upstream (impacted)" });
+      const downstream = screen.getByRole("region", { name: "Downstream (dependencies)" });
+      expect(within(upstream).getByRole("link", { name: "Web shop" })).toHaveAttribute("href", "/impact/prod/web-shop");
+      expect(within(downstream).getByRole("link", { name: "EKS prod" })).toHaveAttribute("href", "/impact/prod/eks-prod");
+      const ordersDb = within(downstream).getByRole("link", { name: "Orders DB" });
+      expect(ordersDb).toHaveAttribute("href", "/impact/prod/orders-db");
+
+      await userEvent.click(ordersDb);
+      const graph = await screen.findByRole("region", { name: "Impact graph" });
+      expect(await within(graph).findByLabelText("Orders DB, selected node, criticality Critical")).toBeInTheDocument();
+      expect(window.location.pathname).toBe("/impact/prod/orders-db");
+      expect(impactUrls(fetchMock).at(-1)!.pathname).toBe("/api/v1/impact/prod/orders-db");
+    });
   });
 });

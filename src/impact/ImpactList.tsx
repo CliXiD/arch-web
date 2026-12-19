@@ -1,5 +1,8 @@
+import { Link } from "react-router";
+
 import type { Impact, ImpactEdge, ImpactEntry } from "../api/impact";
 import { CriticalityBadge, RetiredLabel, retiredClass } from "./criticality";
+import { impactPath } from "./paths";
 
 /**
  * A path as node names joined by edge types, e.g. "Web shop → calls → Orders API". via lists the
@@ -17,11 +20,13 @@ type Side = "upstream" | "downstream";
 
 function Section({
   impact,
+  env,
   side,
   heading,
   empty,
 }: {
   impact: Impact;
+  env: string;
   side: Side;
   heading: string;
   empty?: string;
@@ -53,7 +58,12 @@ function Section({
                 className={`flex flex-col gap-0.5 px-3 py-2 text-sm${e.node.lifecycle === "retired" ? ` ${retiredClass} border-l-4 border-l-slate-400 bg-slate-50` : ""}`}
               >
                 <span>
-                  <span className="font-medium">{e.node.name}</span>{" "}
+                  <Link
+                    to={impactPath(env, e.node.id)}
+                    className="rounded-sm font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                  >
+                    {e.node.name}
+                  </Link>{" "}
                   <span className="text-slate-500">{e.node.id}</span>
                 </span>
                 <span className="flex gap-1">
@@ -80,11 +90,12 @@ export function ImpactList({ impact, env }: { impact: Impact; env: string }) {
     <div className="flex flex-col gap-6">
       <Section
         impact={impact}
+        env={env}
         side="upstream"
         heading="Upstream (impacted)"
         empty={`Nothing depends on ${impact.root.name} in ${env}`}
       />
-      <Section impact={impact} side="downstream" heading="Downstream (dependencies)" />
+      <Section impact={impact} env={env} side="downstream" heading="Downstream (dependencies)" />
     </div>
   );
 }
