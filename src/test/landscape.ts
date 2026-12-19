@@ -52,8 +52,8 @@ export const landscapeTypes = {
 /** /teams without orders, so its id shows. */
 export const teams = {
   items: [
-    { id: "shop", name: "Shop team", created_at: "2026-01-01T00:00:00Z" },
-    { id: "platform", name: "Platform team", created_at: "2026-01-01T00:00:00Z" },
+    { id: "shop", name: "Shop team", created_at: "2026-01-01T00:00:00Z", node_count: 0 },
+    { id: "platform", name: "Platform team", created_at: "2026-01-01T00:00:00Z", node_count: 0 },
   ],
 };
 

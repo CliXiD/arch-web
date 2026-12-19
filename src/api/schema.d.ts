@@ -1129,6 +1129,11 @@ export interface components {
             created_at: string;
             id: string;
             name: string;
+            /**
+             * Format: int64
+             * @description Nodes the team owns across all environments.
+             */
+            node_count: number;
         };
         TeamCreate: {
             id: string;
