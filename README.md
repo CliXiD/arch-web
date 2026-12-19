@@ -1,8 +1,8 @@
 # arch-web
 
 The Architecture E2E web app: a React 19 SPA (Vite, TypeScript, Tailwind 4, React Router 7,
-TanStack Query) that shows the landscape, node and impact views, and will show the app-focus
-graph, editors and admin.
+TanStack Query) that shows the landscape, node and impact views, the editors and the admin area,
+and will show the app-focus graph and the other admin pages.
 
 This first slice is the walking skeleton: runtime config, Keycloak sign-in (Authorization Code +
 PKCE, tokens in memory only, silent refresh), an app shell whose user menu comes from
@@ -13,7 +13,8 @@ slice adds `/nodes/:env/:id`, a node's details with its edges as a list. The app
 slice adds the approvals panel and decision forms on `/changes/:id`, and `/approvals`. The add
 node slice adds `/nodes/new`, a form to create a node, and the landscape's Add node links. The edit
 slice adds `/nodes/:env/:id/edit`, the same form for an existing node, and Edit, Delete and
-"Owned by <team>" on the node page and the landscape's side panel.
+"Owned by <team>" on the node page and the landscape's side panel. The admin slice adds the Admin
+entry, the admin-only `/admin` area and its Teams page at `/admin/teams`.
 
 ## Prerequisites
 
@@ -65,7 +66,8 @@ to `/`.
   access control. The current entry has `aria-current="page"` and is bold and underlined. Today it
   holds Landscape (current on `/` and `/landscape`) and Change requests (current on `/changes` and
   below), both for every user, then Approvals (current on `/approvals`) for editors, admins
-  included, and `cab` members.
+  included, and `cab` members, then Admin (to `/admin/teams`, current on `/admin` and below) for
+  admins only.
 - **`/` and `/landscape?env=&view=&kind=&type=&owner=&tag=&layer=&q=`**: one environment's whole
   graph from `GET /api/v1/graph?environment=` (`specs/005_landscape-view.md`, SPEC-landscape-view-01 and -02)
   on a React Flow canvas (region "Landscape graph", laid out left to right by ELK.js in a web worker,
@@ -416,6 +418,35 @@ to `/`.
   (`GET /api/v1/change-requests?awaiting=me`), in the same table as `/changes` with "Load more".
   States: "Loading approvals…"; "Couldn't load approvals" with "Try again"; "Nothing waiting for
   your decision".
+
+- **`/admin/*`** (`specs/008_admin.md`, SPEC-admin-07): the admin area. While `GET /api/v1/me`
+  loads it shows "Loading…". A user without the `admin` role, or whose `/me` failed, gets only
+  "You need the admin role" on every `/admin` path, known or not: no admin content and no
+  sub-navigation. This hides pages and nothing more: it is not access control, the API checks the
+  role. For admins, an "Admin" sub-navigation (styled like the Main navigation, `aria-current="page"`
+  on the current entry) lists Teams; `/admin` redirects to `/admin/teams`, and an unknown admin path
+  shows "Page not found".
+- **`/admin/teams`** (SPEC-admin-04): "Teams", with the explanation "Team ids must match the
+  Keycloak group names; a user's `teams` claim only grants rights on teams that exist here.", and a
+  table of every team (`GET /api/v1/teams`, by id) with Id, Name and Node count (nodes owned across
+  all environments). States: "Loading teams…"; "Couldn't load teams" with "Try again"; "No teams
+  yet". After each write the list refreshes.
+  - "Add a team": Id (checked as typed against the node id rule, "Use 2–63 lowercase letters,
+    digits or hyphens, starting with a letter or digit") and Name ("Enter a name" when empty); an
+    invalid field sends nothing. "Create team" (disabled while saving) sends `POST /api/v1/teams`
+    and clears the form. A `409` shows "A team with id <id> already exists" at Id, a `422` its
+    messages under their fields, anything else "Couldn't create the team". The form also shows when
+    there are no teams.
+  - "Rename <name>" turns the name into a "Name of <id>" input with "Save" and "Cancel"; the id is
+    never editable. An empty name shows "Enter a name", an unchanged one just closes the editor,
+    Escape or Cancel closes it without sending. Save sends `PATCH /api/v1/teams/{id}` with the
+    name; a `404` shows "Team <id> no longer exists", a `422` the field's message, anything else
+    "Couldn't rename the team".
+  - "Delete <name>" is enabled only for a team that owns no nodes; otherwise it is disabled and
+    described as "The team still owns nodes". It asks in the page "Delete team <name>?" with
+    "Delete team" (sends `DELETE /api/v1/teams/{id}`) and "Keep it" (sends nothing). A
+    `409 /problems/in-use` shows "<name> still owns <count> nodes", a `404` just refreshes the
+    list, anything else shows "Couldn't delete the team".
 
 ## Configuration
 
