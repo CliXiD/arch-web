@@ -63,8 +63,8 @@ to `/`.
   holds Landscape (current on `/` and `/landscape`) and Change requests (current on `/changes` and
   below), both for every user, then Approvals (current on `/approvals`) for editors, admins
   included, and `cab` members.
-- **`/` and `/landscape?env=&view=&kind=&type=&owner=&tag=&q=`**: one environment's whole graph from
-  `GET /api/v1/graph?environment=` (`specs/005_landscape-view.md`, SPEC-landscape-view-01 and -02)
+- **`/` and `/landscape?env=&view=&kind=&type=&owner=&tag=&layer=&q=`**: one environment's whole
+  graph from `GET /api/v1/graph?environment=` (`specs/005_landscape-view.md`, SPEC-landscape-view-01 and -02)
   on a React Flow canvas (region "Landscape graph", laid out left to right by ELK.js in a web worker,
   the same ELK instance as the impact view). Each node shows its kind's icon, name, type and owner
   (type and team names from `GET /api/v1/types` and `GET /api/v1/teams`, their ids until those
@@ -78,7 +78,7 @@ to `/`.
     panel, closes it and gives focus back to the node (or the canvas, when the node is no longer
     rendered). Clicking another node shows that one instead. Double-clicking a node opens
     `/nodes/<env>/<id>`. Until the focus view exists, that path shows "Page not found". The panel
-    closes when the environment or the view changes, or a filter hides its node. Tab reaches only the nodes rendered on screen;
+    closes when the environment or the view changes, or a filter or the layer hides its node. Tab reaches only the nodes rendered on screen;
     the list is the complete keyboard alternative. Double-click doesn't zoom the canvas.
   - Graph / List (SPEC-landscape-view-08): the "View" toggle next to the Environment selector sets
     `?view=list` (Graph removes it; both keep `env`, each a new history entry; any other value means
@@ -101,6 +101,20 @@ to `/`.
     value (`?kind=application&kind=network`, each toggle a new history entry) and `q` is the search
     text (typing replaces the history entry). Changing the environment or the view keeps them, so a
     filtered view survives a reload and can be shared.
+  - Layers (SPEC-landscape-view-06): the "Layer" toggle next to "View" (All, Business, Application,
+    Infrastructure, Network) shows one layer's nodes: Business is `team` nodes, Application
+    `application`, Infrastructure `infrastructure` and Network `network`; `external` nodes belong to
+    no layer and show only under All. The filters apply first and the layer second, and search, the
+    canvas, the list and the details panel all use what is left. An edge between two shown nodes
+    stays; an edge to a node the layer hides is not drawn, and the shown node gets a `+<n>` badge
+    (titled `<n> hidden link(s)`, hidden from screen readers) and is announced with
+    `, <n> hidden link(s)`, counting incoming and outgoing edges alike. A node a filter hides counts
+    for nothing. Under a layer the Nodes table ends with a "Hidden links" column (0 for a node with
+    none); under All it is not shown. In the URL, `layer=business|application|infrastructure|network`
+    (All removes it, any other value means All, each choice a new history entry); changing the
+    environment, the view, the search or "Clear filters" keeps it, and changing it keeps the rest.
+    When the filters and the layer leave no nodes, "No nodes match these filters" comes with a
+    "Show all layers" button that removes `layer`.
   - Environment: the `env` parameter, or the first environment when it is missing (the URL is left
     as it is). Choosing another sets `?env=` as a new history entry.
   - Scale (NFR-005): beyond 500 nodes, names, types, owners and edge labels show only from zoom 0.6;
