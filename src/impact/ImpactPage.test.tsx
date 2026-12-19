@@ -259,7 +259,7 @@ describe("impact page", () => {
     expect(screen.queryByRole("combobox", { name: "Environment" })).not.toBeInTheDocument();
 
     await userEvent.click(within(alert).getByRole("link", { name: "Back to home" }));
-    expect(await screen.findByText("The landscape is coming soon.")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Landscape" })).toBeInTheDocument();
   });
 
   describe("CR reference, Export Markdown and Print", () => {

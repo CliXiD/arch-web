@@ -1,13 +1,14 @@
 # arch-web
 
 The Architecture E2E web app: a React 19 SPA (Vite, TypeScript, Tailwind 4, React Router 7,
-TanStack Query) that will show the landscape, app-focus and impact views, editors and admin.
+TanStack Query) that shows the landscape and impact views, and will show the app-focus view,
+editors and admin.
 
 This first slice is the walking skeleton: runtime config, Keycloak sign-in (Authorization Code +
 PKCE, tokens in memory only, silent refresh), an app shell whose user menu comes from
-`GET /api/v1/me`, and RP-initiated sign-out. The impact slice adds the first view, the impact
-analysis at `/impact/:env/:id`. The change request slice adds `/changes`, `/changes/new` and
-`/changes/:id`.
+`GET /api/v1/me`, and RP-initiated sign-out. The impact slice adds the impact analysis at
+`/impact/:env/:id`. The change request slice adds `/changes`, `/changes/new` and `/changes/:id`.
+The landscape slice adds the header's Main navigation and the landscape at `/`.
 
 ## Prerequisites
 
@@ -48,8 +49,33 @@ A `503 /problems/auth-unavailable` (the API has not loaded Keycloak's signing ke
 
 ## Views
 
-Every view renders inside the shell (header with a "Change requests" link to `/changes`, and the
-user menu); any other path shows "The landscape is coming soon.".
+Every view renders inside the shell: a header with the product name (a link to `/`), the Main
+navigation and the user menu. Any other path shows "Page not found" with a "Go to the landscape" link
+to `/`.
+
+- **Main navigation**: one list of entries in `src/components/nav.ts` (label, target, the paths
+  that make it current, optional `roles`); a later view adds its link by adding an entry. An entry
+  with `roles` shows only to users with at least one of them (from `GET /api/v1/me`; while that
+  loads or fails, only entries without roles show). This hides links and nothing more: it is not
+  access control. The current entry has `aria-current="page"` and is bold and underlined. Today it
+  holds Landscape (current on `/` and `/landscape`) and Change requests (current on `/changes` and
+  below), both for every user.
+- **`/` and `/landscape?env=<env>`**: one environment's whole graph from
+  `GET /api/v1/graph?environment=` (`specs/005_landscape-view.md`, SPEC-landscape-view-01 and -02)
+  on a React Flow canvas (region "Landscape graph", laid out left to right by ELK.js in a web worker,
+  the same ELK instance as the impact view). Each node shows its kind's icon, name, type and owner
+  (type and team names from `GET /api/v1/types` and `GET /api/v1/teams`, their ids until those
+  answer), and is announced as `<name>, <kind> <type>, owner <owner>`. Each seeded edge type has its
+  own stroke (solid, dashed, dotted or wider) and an arrowhead; a `calls` edge is labelled
+  `<protocol>:<port>`. Pan and zoom only: clicking a node does nothing yet.
+  - Environment: the `env` parameter, or the first environment when it is missing (the URL is left
+    as it is). Choosing another sets `?env=` as a new history entry.
+  - Scale (NFR-005): beyond 500 nodes, names, types, owners and edge labels show only from zoom 0.6;
+    below it each node shows only its icon. Only the visible part of the canvas is rendered.
+  - States: "Loading the landscape…" over a skeleton; "Environment <env> doesn't exist" (with the
+    selector still there) for an environment not in `GET /api/v1/environments` or a `422`; "Nothing
+    modelled in <env> yet" for an empty graph; "No environments are configured"; "Couldn't load the
+    landscape" with "Try again" on an error.
 
 - **`/impact/:env/:id`**: what a change to node `id` in environment `env` affects, from
   `GET /api/v1/impact/{environment}/{id}` (`specs/007_impact-analysis.md`). A React Flow canvas
@@ -178,7 +204,7 @@ pnpm run build
 
 ## Documents
 
-In the hub's `docs/`: specs `specs/001_identity-access.md`, `specs/007_impact-analysis.md`,
-`specs/009_operations.md` and `specs/010_change-management.md`; ADRs
+In the hub's `docs/`: specs `specs/001_identity-access.md`, `specs/005_landscape-view.md`,
+`specs/007_impact-analysis.md`, `specs/009_operations.md` and `specs/010_change-management.md`; ADRs
 `adr/0007` (frontend stack), `adr/0008` (Keycloak), `adr/0010` (CI), `adr/0011`
 (observability, `traceparent`) and `adr/0013` (runtime versions).

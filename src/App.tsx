@@ -9,14 +9,12 @@ import { type AuthClient, callbackPath } from "./auth/userManager";
 import { ChangeListPage } from "./changes/ChangeListPage";
 import { ChangeRequestPage } from "./changes/ChangeRequestPage";
 import { NewChangeRequestPage } from "./changes/NewChangeRequestPage";
+import { NotFound } from "./components/NotFound";
 import { Shell } from "./components/Shell";
 import type { AppConfig } from "./config";
 import { ImpactPage } from "./impact/ImpactPage";
+import { LandscapePage } from "./landscape/LandscapePage";
 import { AuthCallback } from "./routes/AuthCallback";
-
-function ComingSoon() {
-  return <p>The landscape is coming soon.</p>;
-}
 
 function createAppRouter() {
   return createBrowserRouter([
@@ -29,12 +27,13 @@ function createAppRouter() {
         </RequireAuth>
       ),
       children: [
-        { index: true, element: <ComingSoon /> },
+        { index: true, element: <LandscapePage /> },
+        { path: "landscape", element: <LandscapePage /> },
         { path: "impact/:env/:id", element: <ImpactPage /> },
         { path: "changes", element: <ChangeListPage /> },
         { path: "changes/new", element: <NewChangeRequestPage /> },
         { path: "changes/:id", element: <ChangeRequestPage /> },
-        { path: "*", element: <ComingSoon /> },
+        { path: "*", element: <NotFound /> },
       ],
     },
   ]);

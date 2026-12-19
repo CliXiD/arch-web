@@ -1,0 +1,48 @@
+import type { Graph, GraphNode } from "../api/graph";
+
+const node = (id: string, name: string, kind: GraphNode["kind"], type: string, owner: string): GraphNode => ({
+  id,
+  kind,
+  type,
+  name,
+  owner,
+  tags: [],
+});
+
+/** The dev graph: Web shop calls Orders API over https:443, which runs on EKS dev and stores in Orders DB. */
+export const devGraph: Graph = {
+  environment: "dev",
+  nodes: [
+    node("web-shop", "Web shop", "application", "service", "shop"),
+    node("orders-api", "Orders API", "application", "service", "orders"),
+    node("eks-dev", "EKS dev", "infrastructure", "k8s-cluster", "platform"),
+    node("orders-db", "Orders DB", "infrastructure", "database", "orders"),
+  ],
+  edges: [
+    { uid: "uid-calls", type: "calls", from: "web-shop", to: "orders-api", attributes: { protocol: "https", port: 443 } },
+    { uid: "uid-runs-on", type: "runs_on", from: "orders-api", to: "eks-dev", attributes: {} },
+    { uid: "uid-stores", type: "stores_data_in", from: "orders-api", to: "orders-db", attributes: {} },
+  ],
+};
+
+const nodeType = (id: string, kind: GraphNode["kind"], name: string) => ({
+  id,
+  kind,
+  name,
+  attributes_schema: { type: "object", properties: {} },
+  builtin: true,
+});
+
+/** /types with the node types of devGraph but database, so its id shows. */
+export const landscapeTypes = {
+  node_types: [nodeType("service", "application", "Service"), nodeType("k8s-cluster", "infrastructure", "Kubernetes cluster")],
+  edge_types: [],
+};
+
+/** /teams without orders, so its id shows. */
+export const teams = {
+  items: [
+    { id: "shop", name: "Shop team", created_at: "2026-01-01T00:00:00Z" },
+    { id: "platform", name: "Platform team", created_at: "2026-01-01T00:00:00Z" },
+  ],
+};
