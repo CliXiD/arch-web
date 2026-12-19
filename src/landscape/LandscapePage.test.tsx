@@ -1,4 +1,5 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { focusManager } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -244,5 +245,305 @@ describe("landscape page", () => {
 
     const graph = await screen.findByRole("region", { name: "Landscape graph" });
     expect(await within(graph).findByLabelText("Web shop, application service, owner shop")).toBeInTheDocument();
+  });
+});
+
+/**
+ * The canvas node announced as name, once laid out: the layout remounts the canvas, so a node found
+ * on the grid before it is gone. Tests click it with fireEvent: d3-zoom reads the view of
+ * user-event's mousedown, which jsdom leaves null.
+ */
+async function canvasNode(name: string) {
+  const graph = await screen.findByRole("region", { name: "Landscape graph" });
+  const label = new RegExp(`^${name}, `);
+  await within(graph).findByLabelText(label);
+  await act(async () => {});
+  return within(graph).getByLabelText(label);
+}
+
+describe("landscape node details", () => {
+  it("opens a dialog with the node's details and Focus and Impact links when a node is clicked", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev");
+
+    fireEvent.click(await canvasNode("Web shop"));
+
+    const dialog = await screen.findByRole("dialog", { name: "Web shop" });
+    const details = Object.fromEntries(
+      within(dialog)
+        .getAllByRole("term")
+        .map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]),
+    );
+    expect(details).toEqual({
+      Id: "web-shop",
+      Kind: "application",
+      Type: "Service",
+      Owner: "Shop team",
+      Tags: "None",
+    });
+    expect(within(dialog).getByRole("link", { name: "Focus Web shop" })).toHaveAttribute("href", "/nodes/dev/web-shop");
+    expect(within(dialog).getByRole("link", { name: "Impact Web shop" })).toHaveAttribute(
+      "href",
+      "/impact/dev/web-shop",
+    );
+    expect(within(dialog).getByRole("button", { name: "Close details" })).toHaveFocus();
+    expect(screen.getByRole("region", { name: "Landscape graph" })).toBeInTheDocument();
+  });
+
+  it("replaces the dialog's content when another node is clicked", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev");
+
+    fireEvent.click(await canvasNode("Web shop"));
+    await screen.findByRole("dialog", { name: "Web shop" });
+    fireEvent.click(await canvasNode("Orders API"));
+
+    const dialog = await screen.findByRole("dialog", { name: "Orders API" });
+    expect(within(dialog).getByText("orders")).toBeInTheDocument();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  it("closes on Escape and on Close details, and gives focus back to the node", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev");
+
+    const webShop = await canvasNode("Web shop");
+    fireEvent.click(webShop);
+    await screen.findByRole("dialog", { name: "Web shop" });
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await canvasNode("Web shop")).toHaveFocus();
+
+    fireEvent.click(await canvasNode("Web shop"));
+    await userEvent.click(await screen.findByRole("button", { name: "Close details" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await canvasNode("Web shop")).toHaveFocus();
+  });
+
+  it("focuses the canvas on close when the node that opened the dialog is gone", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev");
+
+    const webShop = await canvasNode("Web shop");
+    fireEvent.click(webShop);
+    await screen.findByRole("dialog", { name: "Web shop" });
+    // As if React Flow culled the node after a pan.
+    webShop.remove();
+    await userEvent.click(screen.getByRole("button", { name: "Close details" }));
+
+    expect(screen.getByRole("region", { name: "Landscape graph" })).toHaveFocus();
+  });
+
+  it("closes the dialog when the environment changes", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev");
+
+    fireEvent.click(await canvasNode("Web shop"));
+    await screen.findByRole("dialog", { name: "Web shop" });
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Environment" }), "prod");
+
+    await canvasNode("Web shop");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("closes the dialog when the node is no longer in the graph", async () => {
+    let graph = devGraph;
+    stubLandscape(() => ({ body: graph }));
+    renderAt("/landscape?env=dev");
+
+    fireEvent.click(await canvasNode("Web shop"));
+    await screen.findByRole("dialog", { name: "Web shop" });
+    graph = { ...devGraph, nodes: devGraph.nodes.filter((n) => n.id !== "web-shop"), edges: [] };
+    // The graph refetches when the window regains focus.
+    act(() => focusManager.setFocused(true));
+    focusManager.setFocused(undefined);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("goes to the focus path when a node is double-clicked", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev");
+
+    fireEvent.doubleClick(await canvasNode("Orders API"));
+
+    await waitFor(() => expect(window.location.pathname).toBe("/nodes/dev/orders-api"));
+    expect(await screen.findByText("Page not found")).toBeInTheDocument();
+  });
+
+  it("reaches a canvas node with Tab and opens its dialog with Enter", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev");
+    await canvasNode("Web shop");
+
+    for (let i = 0; i < 30 && !document.activeElement?.classList.contains("react-flow__node"); i++) {
+      await userEvent.tab();
+    }
+    const focused = document.activeElement as HTMLElement;
+    expect(focused).toHaveClass("react-flow__node");
+    const name = focused.getAttribute("aria-label")?.split(",")[0] ?? "";
+
+    await userEvent.keyboard("{Enter}");
+
+    const dialog = await screen.findByRole("dialog", { name });
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+  });
+});
+
+describe("landscape list view", () => {
+  it("switches to two tables with List, keeping env, and back to the canvas with Graph", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev");
+    await screen.findByRole("region", { name: "Landscape graph" });
+
+    const view = screen.getByRole("group", { name: "View" });
+    expect(within(view).getByRole("button", { name: "Graph" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(view).getByRole("button", { name: "List" }));
+
+    const search = new URLSearchParams(window.location.search);
+    expect(search.get("env")).toBe("dev");
+    expect(search.get("view")).toBe("list");
+    expect(within(view).getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(view).getByRole("button", { name: "Graph" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("region", { name: "Landscape graph" })).not.toBeInTheDocument();
+
+    const nodes = screen.getByRole("table", { name: "Nodes" });
+    expect(
+      within(nodes)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["Name", "Id", "Kind", "Type", "Owner", "Tags"]);
+    const nodeRows = within(nodes).getAllByRole("row").slice(1);
+    expect(nodeRows).toHaveLength(4);
+    const ordersApi = nodeRows[1]!;
+    expect(within(ordersApi).getByRole("button", { name: "Orders API" })).toBeInTheDocument();
+    expect(within(ordersApi).getAllByRole("cell").map((c) => c.textContent)).toEqual([
+      "Orders API",
+      "orders-api",
+      "application",
+      "Service",
+      "orders",
+      "",
+    ]);
+
+    const edges = screen.getByRole("table", { name: "Edges" });
+    const edgeRows = within(edges).getAllByRole("row").slice(1);
+    expect(edgeRows).toHaveLength(3);
+    expect(within(edgeRows[0]!).getAllByRole("cell").map((c) => c.textContent)).toEqual([
+      "calls",
+      "Web shop",
+      "Orders API",
+      "https:443",
+    ]);
+    expect(within(edgeRows[1]!).getAllByRole("cell").map((c) => c.textContent)).toEqual([
+      "runs_on",
+      "Orders API",
+      "EKS dev",
+      "",
+    ]);
+
+    await userEvent.click(within(view).getByRole("button", { name: "Graph" }));
+    expect(window.location.search).toBe("?env=dev");
+    expect(await screen.findByRole("region", { name: "Landscape graph" })).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Nodes" })).not.toBeInTheDocument();
+  });
+
+  it("shows an edge end's id when the node is not in the graph", async () => {
+    stubLandscape(() => ({
+      body: {
+        ...devGraph,
+        edges: [{ uid: "uid-x", type: "depends_on", from: "web-shop", to: "elsewhere", attributes: {} }],
+      },
+    }));
+    renderAt("/landscape?env=dev&view=list");
+
+    const edges = await screen.findByRole("table", { name: "Edges" });
+    const row = within(edges).getAllByRole("row")[1]!;
+    expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual([
+      "depends_on",
+      "Web shop",
+      "elsewhere",
+      "",
+    ]);
+  });
+
+  it("opens the dialog from a name in the list, and Escape gives focus back to it", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev&view=list");
+
+    const nodes = await screen.findByRole("table", { name: "Nodes" });
+    const ordersDb = within(nodes).getByRole("button", { name: "Orders DB" });
+    await userEvent.click(ordersDb);
+
+    const dialog = await screen.findByRole("dialog", { name: "Orders DB" });
+    expect(within(dialog).getByRole("link", { name: "Focus Orders DB" })).toHaveAttribute(
+      "href",
+      "/nodes/dev/orders-db",
+    );
+    expect(within(dialog).getByRole("link", { name: "Impact Orders DB" })).toHaveAttribute(
+      "href",
+      "/impact/dev/orders-db",
+    );
+    expect(within(dialog).getByRole("button", { name: "Close details" })).toHaveFocus();
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(ordersDb).toHaveFocus();
+  });
+
+  it("closes the dialog when the view changes", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev&view=list");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Orders DB" }));
+    await screen.findByRole("dialog", { name: "Orders DB" });
+    await userEvent.click(screen.getByRole("button", { name: "Graph" }));
+
+    await screen.findByRole("region", { name: "Landscape graph" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps view=list when the environment changes", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev&view=list");
+
+    await screen.findByRole("table", { name: "Nodes" });
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Environment" }), "prod");
+
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get("env")).toBe("prod"));
+    expect(new URLSearchParams(window.location.search).get("view")).toBe("list");
+    expect(await screen.findByRole("table", { name: "Nodes" })).toBeInTheDocument();
+  });
+
+  it("treats any other view value as Graph", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=dev&view=table");
+
+    expect(await screen.findByRole("region", { name: "Landscape graph" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Graph" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("shows the same loading, empty and error states as the graph view", async () => {
+    stubLandscape(() => new Promise<Reply>(() => {}));
+    const loading = renderAt("/landscape?env=dev&view=list");
+    expect(await screen.findByText("Loading the landscape…")).toHaveAttribute("role", "status");
+    loading.unmount();
+
+    stubLandscape(() => ({ body: { environment: "dev", nodes: [], edges: [] } }));
+    const empty = renderAt("/landscape?env=dev&view=list");
+    expect(await screen.findByText("Nothing modelled in dev yet")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    empty.unmount();
+
+    let fail = true;
+    stubLandscape(() =>
+      fail ? { status: 500, body: { title: "Internal Server Error", status: 500 } } : { body: devGraph },
+    );
+    renderAt("/landscape?env=dev&view=list");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load the landscape");
+    fail = false;
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("table", { name: "Nodes" })).toBeInTheDocument();
   });
 });

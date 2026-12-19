@@ -52,8 +52,11 @@ export const defaultEdgeStyle: EdgeStyle = { stroke: "#64748b", strokeWidth: 1.5
 
 const nodeClass = "rounded-md border-2 border-slate-400 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm";
 
-/** A calls edge's label: protocol:port, or whichever of the two is set; nothing for other types. */
-function edgeLabel(edge: GraphEdge): string | undefined {
+/**
+ * A calls edge's label: protocol:port, or whichever of the two is set; nothing for other types. The
+ * canvas labels and the list's Attributes column both use it.
+ */
+export function edgeLabel(edge: GraphEdge): string | undefined {
   if (edge.type !== "calls") return undefined;
   const { protocol, port } = edge.attributes;
   const parts = [protocol, port].filter((v) => v !== undefined && v !== null && v !== "").map(String);
