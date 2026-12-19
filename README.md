@@ -1,14 +1,15 @@
 # arch-web
 
 The Architecture E2E web app: a React 19 SPA (Vite, TypeScript, Tailwind 4, React Router 7,
-TanStack Query) that shows the landscape and impact views, and will show the app-focus view,
-editors and admin.
+TanStack Query) that shows the landscape, node and impact views, and will show the app-focus
+graph, editors and admin.
 
 This first slice is the walking skeleton: runtime config, Keycloak sign-in (Authorization Code +
 PKCE, tokens in memory only, silent refresh), an app shell whose user menu comes from
 `GET /api/v1/me`, and RP-initiated sign-out. The impact slice adds the impact analysis at
 `/impact/:env/:id`. The change request slice adds `/changes`, `/changes/new` and `/changes/:id`.
-The landscape slice adds the header's Main navigation and the landscape at `/`.
+The landscape slice adds the header's Main navigation and the landscape at `/`. The node page
+slice adds `/nodes/:env/:id`, a node's details with its edges as a list.
 
 ## Prerequisites
 
@@ -91,6 +92,29 @@ to `/`.
     selector still there) for an environment not in `GET /api/v1/environments` or a `422`; "Nothing
     modelled in <env> yet" for an empty graph; "No environments are configured"; "Couldn't load the
     landscape" with "Try again" on an error.
+
+- **`/nodes/:env/:id`**: one node's page (`specs/006_app-focus-view.md`, SPEC-app-focus-view-01,
+  -04 and -05), from `GET /api/v1/nodes/{environment}/{id}`. Nothing links to it yet.
+  - Details: the name as a heading, then Id, Environment, Kind, Type, Owner team (type and team
+    ids), Tags (a list, or "None"), Description ("None" when empty), Source and Last change, both
+    relative ("3 days ago") and absolute in the browser's locale and time zone, in a `<time>`.
+  - Attributes: one term per attribute, sorted by key, or "No attributes". A string shows as is,
+    any other value as JSON (`443`). `criticality` (`critical`, `high`, `medium`, `low`) shows the
+    impact view's criticality badge, and a `retired` lifecycle its value with the `Retired` label.
+    Values are only ever rendered as text, never as HTML or links, and never logged (NFR-001).
+  - Impact: a link to `/impact/<env>/<id>`. There is no Edit action yet.
+  - Tabs: Overview, Edges and History, a WAI-ARIA tablist (arrow keys, Home and End select a tab).
+    The active tab lives only in `?tab=` (`edges`, `history`; none or an unknown value is
+    Overview), replacing the history entry and keeping other parameters. Overview and History say
+    "The focus graph is coming with the next release" for now.
+  - Edges tab (NFR-006, the list alternative to the focus graph): "Outgoing" and "Incoming" tables
+    with Type, To or From (a link to that node's page) and Attributes ("None" when empty), from
+    `GET /api/v1/edges?environment=&from=` / `&to=` with `limit=500`, following every `next_cursor`
+    in one request each. They load only on the Edges tab, after the node has loaded. An empty
+    direction says "No outgoing edges" or "No incoming edges". "Loading edges…" while they load;
+    "Couldn't load the edges" with "Try again" (both directions) on an error.
+  - States: "Loading <id>…"; "Node <env>/<id> not found" with "Go to the landscape" on a `404`;
+    "Couldn't load node <id>" with "Try again" on any other error (never the API's problem text).
 
 - **`/impact/:env/:id`**: what a change to node `id` in environment `env` affects, from
   `GET /api/v1/impact/{environment}/{id}` (`specs/007_impact-analysis.md`). A React Flow canvas
@@ -220,6 +244,6 @@ pnpm run build
 ## Documents
 
 In the hub's `docs/`: specs `specs/001_identity-access.md`, `specs/005_landscape-view.md`,
-`specs/007_impact-analysis.md`, `specs/009_operations.md` and `specs/010_change-management.md`; ADRs
-`adr/0007` (frontend stack), `adr/0008` (Keycloak), `adr/0010` (CI), `adr/0011`
-(observability, `traceparent`) and `adr/0013` (runtime versions).
+`specs/006_app-focus-view.md`, `specs/007_impact-analysis.md`, `specs/009_operations.md` and
+`specs/010_change-management.md`; ADRs `adr/0007` (frontend stack), `adr/0008` (Keycloak),
+`adr/0010` (CI), `adr/0011` (observability, `traceparent`) and `adr/0013` (runtime versions).
