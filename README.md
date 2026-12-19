@@ -17,7 +17,7 @@ slice adds `/nodes/:env/:id/edit`, the same form for an existing node, and Edit,
 "Owned by <team>" on the node page and the landscape's side panel. The admin slice adds the Admin
 entry, the admin-only `/admin` area and its Teams page at `/admin/teams`, and its Environments page
 at `/admin/environments`. The edge slice adds Add edge, Edit and Delete on the node page's Edges
-tab.
+tab. The types slice adds the Types page at `/admin/types`.
 
 ## Prerequisites
 
@@ -484,7 +484,7 @@ to `/`.
   "You need the admin role" on every `/admin` path, known or not: no admin content and no
   sub-navigation. This hides pages and nothing more: it is not access control, the API checks the
   role. For admins, an "Admin" sub-navigation (styled like the Main navigation, `aria-current="page"`
-  on the current entry) lists Teams and Environments; `/admin` redirects to `/admin/teams`, and an unknown admin path
+  on the current entry) lists Teams, Environments and Types; `/admin` redirects to `/admin/teams`, and an unknown admin path
   shows "Page not found".
 - **`/admin/teams`** (SPEC-admin-04): "Teams", with the explanation "Team ids must match the
   Keycloak group names; a user's `teams` claim only grants rights on teams that exist here.", and a
@@ -532,6 +532,45 @@ to `/`.
     "Keep it" (sends nothing; Escape too). A `409 /problems/in-use` shows "<name> still holds
     <count> nodes; it can only be deleted when empty" ("1 node" for one), a `404` just refreshes
     the list, anything else shows "Couldn't delete the environment".
+- **`/admin/types`** (SPEC-admin-01..03): "Types", from `GET /api/v1/types`. "Node types" has one
+  table per kind (Application, Infrastructure, Network, External, Team; empty kinds left out) and
+  "Edge types" one table, each with Name, Id, Built-in (a "Built-in" badge for built-in types) and
+  Attributes (the number of properties in its schema), sorted by name. States: "Loading types…";
+  "Couldn't load types" with "Try again"; "No types yet". After each write the list refreshes.
+  - "Add a node type" and "Add an edge type" open an in-page form with "Create node type" /
+    "Create edge type" and "Cancel". A node type has Id (the node id rule), Kind and Name; an edge
+    type Id ("Use 2–63 lowercase letters, digits or underscores, starting with a letter"), Name and
+    Allowed pairs (From kind → To kind rows with "Remove pair", "Add pair"; it starts with
+    Application → Application). Both have the attribute editor. "Enter a name", "Add at least one
+    pair" and "Each pair must be different" block sending. `POST
+    /api/v1/admin/types/{node-types|edge-types}` sends the whole type; no attributes is
+    `{"type":"object","properties":{}}`.
+  - "Edit <name>" opens the same form, "Edit <name>", with Id (and Kind) as text. "Save" sends
+    `PATCH .../{id}` with only what changed (name, attributes_schema, allowed), and nothing when
+    nothing did.
+  - The attribute editor reads and writes the schema subset (SPEC-model-03): per attribute Field
+    name, Data type (String, Number, Boolean, List of strings), Enum values (String and Number),
+    Minimum and Maximum (Number), Required and "Remove <name>"; changing the type drops the
+    settings it doesn't allow. "Add attribute", "Add lifecycle" and "Add criticality" (disabled once
+    present) add rows; a preset shows its fixed values, can't be required and is written in its
+    fixed shape (SPEC-model-11). A loaded schema's `additionalProperties` is written back
+    unchanged. Checks before sending: "Enter a field name", "Each field name must be unique", "Use
+    the <name> preset for this field", "Enter a number", "Minimum must not be above maximum". On a
+    built-in type the existing attributes' Field name and Remove are disabled and described as
+    "Built-in types can't lose or rename attributes"; new rows stay editable.
+  - "Delete <name>" is disabled on built-in types ("Built-in types can't be deleted"). It asks
+    "Delete type <name>?" with "Delete type" (sends `DELETE .../{id}`) and "Keep it" (or Escape;
+    sends nothing).
+  - Errors ("node(s)" for node types, "edge(s)" for edge types): a `422` (secret-detected
+    included) shows each message under Id, Kind, Name, Allowed pairs, the attribute row it names
+    or the editor's top, others in the form's alert. A `409 /problems/conflict` with a count on
+    Save shows "<count> existing nodes would fail this schema. Make the new field optional or fix
+    those nodes first."; without one "A node type with id <id> already exists" at Id on create and
+    "Built-in types can't lose attributes" on Save; on delete "Built-in types can't be deleted". A
+    `409 /problems/in-use` on delete shows "<count> nodes still use this type". A `404` on Save or
+    delete shows "Type <id> no longer exists" and closes the form. Anything else: "Couldn't create
+    the type", "Couldn't save the type" or "Couldn't delete the type". Editing a field clears the
+    form's server errors.
 
 ## Configuration
 
@@ -578,6 +617,6 @@ set in `vite.config.ts`. Don't pass a `timeout` to single queries.
 
 In the hub's `docs/`: specs `specs/001_identity-access.md`, `specs/002_model.md`,
 `specs/003_editing-history.md`, `specs/005_landscape-view.md`,
-`specs/006_app-focus-view.md`, `specs/007_impact-analysis.md`, `specs/009_operations.md` and
-`specs/010_change-management.md`; ADRs `adr/0007` (frontend stack), `adr/0008` (Keycloak),
+`specs/006_app-focus-view.md`, `specs/007_impact-analysis.md`, `specs/008_admin.md`,
+`specs/009_operations.md` and `specs/010_change-management.md`; ADRs `adr/0007` (frontend stack), `adr/0008` (Keycloak),
 `adr/0010` (CI), `adr/0011` (observability, `traceparent`) and `adr/0013` (runtime versions).
