@@ -6,14 +6,12 @@ import type { Environment } from "../api/impact";
 import { ApiError, type Me } from "../api/me";
 import { isStale, type Node, type NodeCreate, type NodePatch } from "../api/nodes";
 import { FieldMessage, inputClass, secondaryButtonClass } from "../changes/ChangeRequestForm";
+import { idMessage, idPattern } from "../components/slug";
 import { buttonClass } from "../components/StatusMessage";
 import { type AttributeField, attributeFields, attributesBody, type AttributeValue, optionLabel } from "./attributeFields";
 import { ChipInput, withDraft } from "./ChipInput";
 import { nodePath } from "./paths";
 
-/** A node id. [SPEC-model-05] */
-const idPattern = /^[a-z0-9][a-z0-9-]{1,62}$/;
-const idMessage = "Use 2–63 lowercase letters, digits or hyphens, starting with a letter or digit";
 const secretMessage = "This looks like a secret; secrets must not be stored in Architecture E2E";
 const yamlMessage = "This node is managed by YAML; your change will be overwritten by the next push.";
 

@@ -10,7 +10,7 @@ export type FieldError = components["schemas"]["ErrorDetail"];
 /**
  * An API error carrying the HTTP status, e.g. 403 for a user without an arch role, the RFC 9457
  * problem `type` when the body has one, its `errors[]` (empty when it has none) and, where a caller
- * shows it, the problem's `detail`.
+ * shows it, the problem's `detail` and the `count` of a `409 /problems/in-use`.
  */
 export class ApiError extends Error {
   constructor(
@@ -18,6 +18,7 @@ export class ApiError extends Error {
     readonly problemType?: string,
     readonly errors: FieldError[] = [],
     readonly detail?: string,
+    readonly count?: number,
   ) {
     super(`API request failed with status ${status}`);
     this.name = "ApiError";

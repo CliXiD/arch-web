@@ -85,8 +85,8 @@ describe("filterOptions", () => {
   const labels = toLabels(
     [{ id: "service", kind: "application", name: "Service", attributes_schema: {}, builtin: true }],
     [
-      { id: "shop", name: "Shop team", created_at: "2026-01-01T00:00:00Z" },
-      { id: "platform", name: "platform crew", created_at: "2026-01-01T00:00:00Z" },
+      { id: "shop", name: "Shop team", created_at: "2026-01-01T00:00:00Z", node_count: 0 },
+      { id: "platform", name: "platform crew", created_at: "2026-01-01T00:00:00Z", node_count: 0 },
     ],
   );
 

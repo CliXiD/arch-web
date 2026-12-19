@@ -31,11 +31,12 @@ describe("isCurrent", () => {
 });
 
 describe("navEntries", () => {
-  it("has Landscape and Change requests for everyone, then Approvals for editors and cab members", () => {
+  it("has Landscape and Change requests for everyone, Approvals for editors and cab members, then Admin for admins", () => {
     expect(navEntries.map((e) => [e.label, e.to, e.roles])).toEqual([
       ["Landscape", "/", undefined],
       ["Change requests", "/changes", undefined],
       ["Approvals", "/approvals", ["editor", "cab"]],
+      ["Admin", "/admin/teams", ["admin"]],
     ]);
   });
 
@@ -45,6 +46,8 @@ describe("navEntries", () => {
     { pathname: "/changes/cr-1", current: "Change requests" },
     { pathname: "/", current: "Landscape" },
     { pathname: "/approvals", current: "Approvals" },
+    { pathname: "/admin", current: "Admin" },
+    { pathname: "/admin/teams", current: "Admin" },
   ])("marks only $current current on $pathname", ({ pathname, current }) => {
     expect(navEntries.filter((e) => isCurrent(e, pathname)).map((e) => e.label)).toEqual([current]);
   });

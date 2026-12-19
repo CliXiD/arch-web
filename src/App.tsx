@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
-import { createBrowserRouter, RouterProvider } from "react-router";
+import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 
+import { AdminLayout } from "./admin/AdminLayout";
+import { TeamsPage } from "./admin/TeamsPage";
 import { ApiProvider } from "./api/ApiProvider";
 import { AuthProvider } from "./auth/AuthProvider";
 import { RequireAuth } from "./auth/RequireAuth";
@@ -41,6 +43,16 @@ function createAppRouter() {
         { path: "changes/new", element: <NewChangeRequestPage /> },
         { path: "changes/:id", element: <ChangeRequestPage /> },
         { path: "approvals", element: <ApprovalsPage /> },
+        {
+          // The admin layout's role guard runs before its children match. [SPEC-admin-07]
+          path: "admin",
+          element: <AdminLayout />,
+          children: [
+            { index: true, element: <Navigate to="/admin/teams" replace /> },
+            { path: "teams", element: <TeamsPage /> },
+            { path: "*", element: <NotFound /> },
+          ],
+        },
         { path: "*", element: <NotFound /> },
       ],
     },

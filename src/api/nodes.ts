@@ -17,19 +17,23 @@ function apiError(response: Response, error: unknown): ApiError {
   return new ApiError(response.status, typeof problemType === "string" ? problemType : undefined);
 }
 
-type Problem = { type?: unknown; detail?: unknown; errors?: components["schemas"]["ErrorDetail"][] | null } | undefined;
+type Problem =
+  | { type?: unknown; detail?: unknown; count?: unknown; errors?: components["schemas"]["ErrorDetail"][] | null }
+  | undefined;
 
 /**
- * The ApiError of a failed write: its status, problem type, detail, and each error's location and
- * message. An error's value is dropped, so it can never be shown or logged. [NFR-001]
+ * The ApiError of a failed write: its status, problem type, detail, an in-use problem's count, and
+ * each error's location and message. An error's value is dropped, so it can never be shown or
+ * logged. [NFR-001]
  */
-function problemError(response: Response, error: unknown): ApiError {
+export function problemError(response: Response, error: unknown): ApiError {
   const problem = error as Problem;
   return new ApiError(
     response.status,
     typeof problem?.type === "string" ? problem.type : undefined,
     Array.isArray(problem?.errors) ? problem.errors.map(({ location, message }) => ({ location, message })) : [],
     typeof problem?.detail === "string" ? problem.detail : undefined,
+    typeof problem?.count === "number" ? problem.count : undefined,
   );
 }
 
