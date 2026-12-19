@@ -1,10 +1,11 @@
 import { type ReactNode, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { type Graph, useGraph, useNodeTypes, useTeams } from "../api/graph";
 import { useEnvironments } from "../api/impact";
-import { ApiError } from "../api/me";
+import { ApiError, useMe } from "../api/me";
 import { buttonClass } from "../components/StatusMessage";
+import { canAddNode } from "../nodes/access";
 import { type FilterKey, filterGraph, filterKeys, filterOptions, type Filters, readFilters } from "./filters";
 import { toLandscapeFlow } from "./flow";
 import { toLabels } from "./labels";
@@ -183,6 +184,10 @@ export function LandscapePage() {
   // A string or null like filterQuery, so typing a search keeps the layered graph and its layout.
   const layer = readLayer(params);
   const graph = useGraph(env);
+  const me = useMe();
+  // Hidden from viewers, not access control: the API checks the role. [SPEC-identity-access-05]
+  const addNode =
+    canAddNode(me.data) && options.some((o) => o.id === env) ? `/nodes/new?env=${encodeURIComponent(env)}` : null;
 
   const unknown =
     (environments.isSuccess && options.length > 0 && !options.some((o) => o.id === env)) ||
@@ -246,7 +251,16 @@ export function LandscapePage() {
   } else if (graph.isError) {
     body = <Failed onRetry={() => void graph.refetch()} />;
   } else if (graph.data.nodes.length === 0) {
-    body = <p>Nothing modelled in {env} yet</p>;
+    body = (
+      <div className="flex flex-col items-start gap-2">
+        <p>Nothing modelled in {env} yet</p>
+        {addNode && (
+          <Link to={addNode} className="text-sm underline">
+            Add a node
+          </Link>
+        )}
+      </div>
+    );
   } else {
     body = (
       <Landscape
@@ -311,6 +325,11 @@ export function LandscapePage() {
               ))}
             </select>
           </label>
+          {addNode && (
+            <Link to={addNode} className={buttonClass}>
+              Add node
+            </Link>
+          )}
         </div>
       </div>
       {body}

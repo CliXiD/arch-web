@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../App";
+import { adminMe, viewerMe } from "../test/changes";
 import { editorMe, fakeAuthClient, type Reply, requestedUrls, stubApi, testConfig, testUser } from "../test/fakeAuth";
 import { environments } from "../test/impact";
 import { devGraph, landscapeTypes, layeredGraph, teams } from "../test/landscape";
@@ -54,10 +55,10 @@ afterEach(() => {
   delete (SVGElement.prototype as { getBBox?: unknown }).getBBox;
 });
 
-/** Stubs /me, /environments, /types, /teams, and /graph with graph(url). */
-function stubLandscape(graph: (url: URL) => Reply | Promise<Reply>) {
+/** Stubs /me (editorMe by default), /environments, /types, /teams, and /graph with graph(url). */
+function stubLandscape(graph: (url: URL) => Reply | Promise<Reply>, me: unknown = editorMe) {
   return stubApi({
-    "/api/v1/me": { body: editorMe },
+    "/api/v1/me": { body: me },
     "/api/v1/environments": { body: environments },
     "/api/v1/types": { body: landscapeTypes },
     "/api/v1/teams": { body: teams },
@@ -261,6 +262,54 @@ async function canvasNode(name: string) {
   await act(async () => {});
   return within(graph).getByLabelText(label);
 }
+
+describe("landscape Add node", () => {
+  const empty = () => ({ body: { environment: "dev", nodes: [], edges: [] } });
+
+  it.each([
+    ["an editor", editorMe],
+    ["an admin", adminMe],
+  ])("shows %s Add node and the empty state's Add a node, both to /nodes/new?env=", async (_who, me) => {
+    stubLandscape(empty, me);
+    renderAt("/landscape?env=dev");
+
+    expect(await screen.findByText("Nothing modelled in dev yet")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Add node" })).toHaveAttribute("href", "/nodes/new?env=dev");
+    expect(screen.getByRole("link", { name: "Add a node" })).toHaveAttribute("href", "/nodes/new?env=dev");
+    expect(screen.queryByRole("link", { name: "Import YAML" })).not.toBeInTheDocument();
+  });
+
+  it("shows Add node with the graph too, for the selected environment", async () => {
+    stubLandscape(() => ({ body: devGraph }));
+    renderAt("/landscape?env=uat&view=list");
+
+    expect(await screen.findByRole("table", { name: "Nodes" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Add node" })).toHaveAttribute("href", "/nodes/new?env=uat");
+  });
+
+  it("shows a viewer neither link", async () => {
+    stubLandscape(empty, viewerMe);
+    renderAt("/landscape?env=dev");
+
+    expect(await screen.findByText("Nothing modelled in dev yet")).toBeInTheDocument();
+    expect(await screen.findByText("Viewer")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Add node" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Add a node" })).not.toBeInTheDocument();
+  });
+
+  it("shows neither link when /me fails", async () => {
+    stubApi({
+      "/api/v1/me": { status: 500, body: { title: "Internal Server Error", status: 500 } },
+      "/api/v1/environments": { body: environments },
+      "/api/v1/graph": empty,
+    });
+    renderAt("/landscape?env=dev");
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Add node" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Add a node" })).not.toBeInTheDocument();
+  });
+});
 
 describe("landscape node details", () => {
   it("opens a dialog with the node's details and Focus and Impact links when a node is clicked", async () => {
