@@ -5,7 +5,8 @@ TanStack Query) that will show the landscape, app-focus and impact views, editor
 
 This first slice is the walking skeleton: runtime config, Keycloak sign-in (Authorization Code +
 PKCE, tokens in memory only, silent refresh), an app shell whose user menu comes from
-`GET /api/v1/me`, and RP-initiated sign-out.
+`GET /api/v1/me`, and RP-initiated sign-out. The impact slice adds the first view, the impact
+analysis at `/impact/:env/:id`.
 
 ## Prerequisites
 
@@ -43,6 +44,30 @@ rejecting cannot loop. A failed silent refresh still signs in again at once.
 
 A `503 /problems/auth-unavailable` (the API has not loaded Keycloak's signing keys yet) shows
 "Sign-in is unavailable, try again"; "Try again" asks the API again.
+
+## Views
+
+Every view renders inside the shell (header and user menu); any other path shows "The landscape is
+coming soon.".
+
+- **`/impact/:env/:id`**: what a change to node `id` in environment `env` affects, from
+  `GET /api/v1/impact/{environment}/{id}` (`specs/007_impact-analysis.md`). A React Flow canvas
+  (region "Impact graph", laid out by ELK.js in a web worker) shows the node highlighted, upstream
+  nodes (the ones that reach it) left in amber and downstream nodes (the ones it reaches) right in
+  sky blue, each with its distance; nothing else of the landscape is drawn. Beside it, the same
+  result as lists, the accessible alternative to the canvas: "Upstream (impacted)" first, then
+  "Downstream (dependencies)", each grouped by owner team as `<team> (<count>)`, with every node's
+  name, id, distance and path (`Web shop → calls → Orders API`).
+  - Controls: "Environment" (re-runs the analysis for the same id in the chosen environment),
+    "Maximum depth" (Unlimited or 1–10) and one "Edge types" checkbox per edge type but `owned_by`,
+    all checked by default; the last checked one can't be unchecked. Depth and edge types are kept
+    when the environment changes. With every type checked no `edge_types` is sent; otherwise one
+    comma-joined `edge_types` parameter.
+  - States: "Loading impact…" while it loads; "Couldn't load the impact analysis" with "Try again"
+    on an error; "Node not found" with "Back to home" on a `404` when the page opens; "<id> doesn't
+    exist in <env>" with the controls still there on a `404` after changing the environment;
+    "Nothing depends on <name> in <env>" when upstream is empty. An empty downstream shows only its
+    heading.
 
 ## Configuration
 
@@ -83,6 +108,7 @@ pnpm run build
 
 ## Documents
 
-In the hub's `docs/`: specs `specs/001_identity-access.md` and `specs/009_operations.md`; ADRs
+In the hub's `docs/`: specs `specs/001_identity-access.md`, `specs/007_impact-analysis.md` and
+`specs/009_operations.md`; ADRs
 `adr/0007` (frontend stack), `adr/0008` (Keycloak), `adr/0010` (CI), `adr/0011`
 (observability, `traceparent`) and `adr/0013` (runtime versions).
