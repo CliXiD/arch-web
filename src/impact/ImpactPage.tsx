@@ -11,6 +11,7 @@ import { impactReport, reportFileName, type ReportInput, reportMetadata } from "
 
 const depths = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const selectClass = "rounded-md border border-slate-300 bg-white px-2 py-1 text-sm";
+const inputClass = `${selectClass} font-normal`;
 
 function Controls({
   env,
@@ -43,7 +44,7 @@ function Controls({
         CR reference
         <input
           type="text"
-          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm font-normal"
+          className={inputClass}
           placeholder="e.g. CHG-1234"
           value={cr}
           onChange={(e) => onCr(e.target.value)}
@@ -103,9 +104,9 @@ function Controls({
 function PrintHeader({ input }: { input: ReportInput }) {
   return (
     <div className="hidden print:block">
-      <h3 className="text-base font-semibold">
+      <h2 className="text-xl font-semibold">
         Impact analysis: {input.impact.root.name} ({input.impact.root.id}) in {input.env}
-      </h3>
+      </h2>
       <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-4 text-sm">
         {reportMetadata(input).map(({ label, value }) => (
           <div key={label} className="contents">
@@ -194,7 +195,7 @@ export function ImpactPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1 print:hidden">
         <h2 className="text-xl font-semibold">Impact analysis</h2>
         {impact.data && (
           <p className="text-sm text-slate-600">

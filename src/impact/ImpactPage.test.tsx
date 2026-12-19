@@ -379,7 +379,10 @@ describe("impact page", () => {
       expect(screen.getByRole("button", { name: "Export Markdown" }).closest(".print\\:hidden")).not.toBeNull();
       expect(screen.getByRole("button", { name: "Print" }).closest(".print\\:hidden")).not.toBeNull();
 
-      const header = screen.getByText("Impact analysis: Orders API (orders-api) in prod").closest(".print\\:block")!;
+      // The on-screen title is hidden in print: the print-only header is the one title there.
+      expect(screen.getByRole("heading", { level: 2, name: "Impact analysis" }).parentElement).toHaveClass("print:hidden");
+      const title = screen.getByRole("heading", { level: 2, name: "Impact analysis: Orders API (orders-api) in prod" });
+      const header = title.closest(".print\\:block")!;
       expect(header).toHaveClass("hidden");
       expect(header).toHaveTextContent("CR referenceCHG-1234");
       expect(header).toHaveTextContent("Edge typesAll");
