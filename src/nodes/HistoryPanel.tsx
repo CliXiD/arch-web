@@ -13,30 +13,32 @@ function FieldDiff({ change }: { change: Change }) {
   const rows = fieldChanges(change.before, change.after);
   if (rows.length === 0) return <p className="text-sm text-slate-600">No field changes</p>;
   return (
-    <table className="w-full max-w-3xl border-collapse rounded-md border border-slate-200 bg-white text-sm">
-      <thead className="border-b border-slate-200 bg-slate-50">
-        <tr>
-          <th scope="col" className={cellClass}>
-            Field
-          </th>
-          <th scope="col" className={cellClass}>
-            Before
-          </th>
-          <th scope="col" className={cellClass}>
-            After
-          </th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-slate-100">
-        {rows.map((row) => (
-          <tr key={row.field}>
-            <td className={`${cellClass} font-medium`}>{row.field}</td>
-            <td className={`${cellClass} break-all`}>{row.before}</td>
-            <td className={`${cellClass} break-all`}>{row.after}</td>
+    <div className="w-full max-w-3xl overflow-x-auto rounded-md border border-slate-200 bg-white">
+      <table className="w-full border-collapse text-sm">
+        <thead className="border-b border-slate-200 bg-slate-50">
+          <tr>
+            <th scope="col" className={cellClass}>
+              Field
+            </th>
+            <th scope="col" className={cellClass}>
+              Before
+            </th>
+            <th scope="col" className={cellClass}>
+              After
+            </th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {rows.map((row) => (
+            <tr key={row.field}>
+              <td className={`${cellClass} break-all font-medium`}>{row.field}</td>
+              <td className={`${cellClass} break-all`}>{row.before}</td>
+              <td className={`${cellClass} break-all`}>{row.after}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -46,7 +48,12 @@ function HistoryEntry({ change }: { change: Change }) {
   return (
     <li className="flex flex-col gap-2 py-3">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        <time dateTime={change.at} title={absolute} tabIndex={0} className="text-slate-600">
+        <time
+          dateTime={change.at}
+          title={absolute}
+          tabIndex={0}
+          className="rounded-sm text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+        >
           {formatRelative(change.at)}
           <span className="sr-only"> ({absolute})</span>
         </time>
