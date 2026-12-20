@@ -21,6 +21,8 @@ export type NodePatch = components["schemas"]["NodePatch"];
 /** A node and the nodes and edges within 1 to 3 hops of it. [SPEC-app-focus-view-01] */
 export type Neighbourhood = components["schemas"]["Neighbourhood"];
 export type NeighbourhoodNode = components["schemas"]["NeighbourhoodNode"];
+/** The network path of one of the node's outgoing calls edges. [SPEC-app-focus-view-02] */
+export type NeighbourhoodPath = components["schemas"]["NeighbourhoodPath"];
 export type EdgeCreate = components["schemas"]["EdgeCreate"];
 export type EdgePatch = components["schemas"]["EdgePatch"];
 

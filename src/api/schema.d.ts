@@ -1029,7 +1029,7 @@ export interface components {
             edges: components["schemas"]["Edge"][];
             node: components["schemas"]["Node"];
             nodes: components["schemas"]["NeighbourhoodNode"][];
-            /** @description Always empty in this version. */
+            /** @description Network path of each outgoing calls edge of the node that has one ([SPEC-app-focus-view-02]); calls edges without a path have no entry. */
             paths: components["schemas"]["NeighbourhoodPath"][];
         };
         NeighbourhoodNode: {
@@ -1059,7 +1059,7 @@ export interface components {
         NeighbourhoodPath: {
             /** Format: uuid */
             edge_uid: string;
-            /** @description Node ids of the path. */
+            /** @description Ids of the network nodes between the caller and the target, in order; excludes both. */
             via: string[];
         };
         Node: {
