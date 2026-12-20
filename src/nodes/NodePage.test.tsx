@@ -18,6 +18,8 @@ import {
   ordersApi,
   outgoingPage1,
   outgoingPage2,
+  pathsNeighbourhood,
+  pathsOutgoingPage,
   prodGraph,
 } from "../test/nodes";
 
@@ -238,6 +240,7 @@ describe("node page", () => {
       "Type",
       "To",
       "Attributes",
+      "Network path",
     ]);
     expect(outRows[0]).toHaveTextContent("stores_data_in");
     expect(within(outRows[0] as HTMLElement).getByRole("link", { name: "orders-db" })).toHaveAttribute(
@@ -701,15 +704,22 @@ describe("node page focus graph", () => {
     expect(screen.queryByRole("region", { name: "Calls / depends on" })).not.toBeInTheDocument();
   });
 
-  it("requests no neighbourhood on the Edges and History tabs", async () => {
-    const user = userEvent.setup();
+  it("requests no neighbourhood on the History tab", async () => {
     const fetchMock = stubNode({ body: ordersApi });
-    renderAt("/nodes/prod/orders-api?tab=edges");
+    renderAt("/nodes/prod/orders-api?tab=history");
+
+    const history = await screen.findByRole("tabpanel", { name: "History" });
+    expect(await within(history).findByText("No changes recorded")).toBeInTheDocument();
+    expect(neighbourhoodUrls(fetchMock)).toHaveLength(0);
+  });
+
+  it("requests the neighbourhood once on the Edges tab, at the page's depth", async () => {
+    const fetchMock = stubNode({ body: ordersApi });
+    renderAt("/nodes/prod/orders-api?tab=edges&depth=2");
 
     expect(await screen.findByRole("table", { name: "Outgoing" })).toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "History" }));
-    expect(await within(screen.getByRole("tabpanel", { name: "History" })).findByText("No changes recorded")).toBeInTheDocument();
-    expect(neighbourhoodUrls(fetchMock)).toHaveLength(0);
+    await waitFor(() => expect(neighbourhoodUrls(fetchMock)).toHaveLength(1));
+    expect(neighbourhoodUrls(fetchMock)[0]?.searchParams.get("depth")).toBe("2");
   });
 
   it("requests no neighbourhood for a missing node", async () => {
@@ -721,12 +731,127 @@ describe("node page focus graph", () => {
   });
 });
 
+/** The links of the list named "Network path to <target>" in container, as [name, href]. */
+function pathLinks(container: HTMLElement, target: string): [string, string | null][] {
+  const list = within(container).getByRole("list", { name: `Network path to ${target}` });
+  return within(list)
+    .getAllByRole("link")
+    .map((a) => [a.textContent ?? "", a.getAttribute("href")]);
+}
+
+const paymentsPath: [string, string][] = [
+  ["Orders API", "/nodes/prod/orders-api"],
+  ["VPC prod", "/nodes/prod/vpc-prod"],
+  ["transit-gw", "/nodes/prod/transit-gw"],
+  ["Payments API", "/nodes/prod/payments-api"],
+];
+
+/** Outgoing edges matching pathsNeighbourhood, incoming as usual. */
+function pathEdges(url: URL): Reply {
+  return url.searchParams.get("from") === "orders-api" ? { body: pathsOutgoingPage } : { body: incomingPage };
+}
+
+describe("node page network paths", () => {
+  it("shows the path of a called node under it in Calls / depends on, in order, each a link to its page", async () => {
+    stubNode({ body: ordersApi }, pathEdges, { body: pathsNeighbourhood });
+    renderAt("/nodes/prod/orders-api");
+
+    const calls = await screen.findByRole("region", { name: "Calls / depends on" });
+    // The entry's own link comes first; the path ends with another link to the same node.
+    const entry = within(calls).getAllByRole("link", { name: "Payments API" })[0] as HTMLElement;
+    const payments = entry.closest("li") as HTMLElement;
+    expect(pathLinks(payments, "Payments API")).toEqual(paymentsPath);
+    expect(within(payments).getByRole("list", { name: "Network path to Payments API" })).toHaveTextContent(
+      "Orders API → VPC prod → transit-gw → Payments API",
+    );
+    expect(within(payments).queryByText("No network path modelled")).not.toBeInTheDocument();
+  });
+
+  it("shows No network path modelled under a called node without a path", async () => {
+    stubNode({ body: ordersApi }, pathEdges, { body: pathsNeighbourhood });
+    renderAt("/nodes/prod/orders-api");
+
+    const calls = await screen.findByRole("region", { name: "Calls / depends on" });
+    const ledger = within(calls).getByRole("link", { name: "Ledger" }).closest("li") as HTMLElement;
+    expect(within(ledger).getByText("No network path modelled")).toBeInTheDocument();
+    expect(within(ledger).queryByRole("list")).not.toBeInTheDocument();
+  });
+
+  it("shows no path line under a depends_on-only entry or in other columns", async () => {
+    stubNode({ body: ordersApi }, pathEdges, { body: pathsNeighbourhood });
+    renderAt("/nodes/prod/orders-api");
+
+    const calls = await screen.findByRole("region", { name: "Calls / depends on" });
+    const billing = within(calls).getByRole("link", { name: "Billing" }).closest("li") as HTMLElement;
+    expect(within(billing).queryByText("No network path modelled")).not.toBeInTheDocument();
+    expect(within(billing).queryByRole("list")).not.toBeInTheDocument();
+    expect(screen.getAllByText("No network path modelled")).toHaveLength(1);
+  });
+
+  it("shows No network path modelled for neighbour1's call, which has no path", async () => {
+    stubNode({ body: ordersApi });
+    renderAt("/nodes/prod/orders-api");
+
+    const calls = await screen.findByRole("region", { name: "Calls / depends on" });
+    expect(calls).toHaveTextContent("No network path modelled");
+  });
+
+  it("shows the Network path column on Outgoing only: links, No network path modelled, or empty", async () => {
+    stubNode({ body: ordersApi }, pathEdges, { body: pathsNeighbourhood });
+    renderAt("/nodes/prod/orders-api?tab=edges");
+
+    const outgoing = await screen.findByRole("table", { name: "Outgoing" });
+    const headers = within(outgoing)
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent);
+    expect(headers).toEqual(["Type", "To", "Attributes", "Network path"]);
+    const rows = within(outgoing).getAllByRole("row").slice(1) as HTMLElement[];
+    const pathCell = (row: HTMLElement) => within(row).getAllByRole("cell")[3] as HTMLElement;
+    expect(rows.map((r) => within(r).getAllByRole("cell")[0]?.textContent)).toEqual(["calls", "calls", "depends_on"]);
+
+    expect(await within(pathCell(rows[0] as HTMLElement)).findByText("No network path modelled")).toBeInTheDocument();
+    expect(pathLinks(pathCell(rows[1] as HTMLElement), "Payments API")).toEqual(paymentsPath);
+    expect(pathCell(rows[1] as HTMLElement)).toHaveTextContent("Orders API → VPC prod → transit-gw → Payments API");
+    expect(pathCell(rows[2] as HTMLElement)).toBeEmptyDOMElement();
+
+    const incoming = screen.getByRole("table", { name: "Incoming" });
+    expect(within(incoming).queryByRole("columnheader", { name: "Network path" })).not.toBeInTheDocument();
+  });
+
+  it("shows Loading… in calls cells until the neighbourhood arrives", async () => {
+    let reply: (r: Reply) => void = () => {};
+    const deferred = new Promise<Reply>((resolve) => {
+      reply = resolve;
+    });
+    stubNode({ body: ordersApi }, pathEdges, () => deferred);
+    renderAt("/nodes/prod/orders-api?tab=edges");
+
+    const outgoing = await screen.findByRole("table", { name: "Outgoing" });
+    expect(within(outgoing).getAllByText("Loading…")).toHaveLength(2);
+
+    reply({ body: pathsNeighbourhood });
+    expect(await within(outgoing).findByText("No network path modelled")).toBeInTheDocument();
+    expect(within(outgoing).queryByText("Loading…")).not.toBeInTheDocument();
+  });
+
+  it("shows Couldn't load the network path in calls cells when the neighbourhood fails, keeping the edges", async () => {
+    stubNode({ body: ordersApi }, pathEdges, serverError);
+    renderAt("/nodes/prod/orders-api?tab=edges");
+
+    const outgoing = await screen.findByRole("table", { name: "Outgoing" });
+    expect(await within(outgoing).findAllByText("Couldn't load the network path")).toHaveLength(2);
+    expect(screen.queryByText(/database exploded/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
 /** Stubs the Edges tab of orders-api in prod for me, with the prod graph (graph: false answers 500). */
 function stubEdgesTab(me: unknown | (() => Promise<Reply>), { graph = true }: { graph?: boolean } = {}) {
   return stubApi({
     "/api/v1/me": typeof me === "function" ? (me as () => Promise<Reply>) : { body: me },
     "/api/v1/teams": { body: ordersTeams },
     "/api/v1/nodes/prod/orders-api": { body: ordersApi },
+    "/api/v1/nodes/prod/orders-api/neighbourhood": { body: neighbourhood1 },
     "/api/v1/edges": pagedEdges,
     "/api/v1/history": { body: emptyPage },
     "/api/v1/environments": { body: environments },
@@ -750,6 +875,7 @@ describe("node page Edges tab actions", () => {
       "Type",
       "To",
       "Attributes",
+      "Network path",
       "Actions",
     ]);
     const rows = within(outgoing).getAllByRole("row").slice(1);
@@ -789,7 +915,7 @@ describe("node page Edges tab actions", () => {
     expect(await screen.findByText("Managed by Shop team")).toBeInTheDocument();
     const panel = screen.getByRole("tabpanel", { name: "Edges" });
     expect(within(panel).queryByRole("button")).not.toBeInTheDocument();
-    expect(within(outgoing).getAllByRole("columnheader")).toHaveLength(3);
+    expect(within(outgoing).getAllByRole("columnheader")).toHaveLength(4);
   });
 
   it("shows no Add edge, Edit or Delete while /me is pending", async () => {

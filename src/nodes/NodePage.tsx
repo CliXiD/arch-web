@@ -68,7 +68,8 @@ function Details({ node }: { node: Node }) {
  * Delete (display only, the API is the access control); everyone else sees "Owned by <team>". A 412
  * on Delete offers Reload, which refetches the node. The Overview tab shows the focus graph at the
  * depth in ?depth= (1 to 3, default 1). The Edges tab lists every outgoing and incoming edge, the
- * list alternative to the focus graph, with Add edge, Edit and Delete for the same users; the
+ * list alternative to the focus graph, with the network path of each outgoing calls edge and Add
+ * edge, Edit and Delete for the same users; the
  * History tab lists the change entries of the node and its edges, newest first.
  * [SPEC-app-focus-view-01], -04, -05, [NFR-006], [SPEC-editing-history-03], -04, -05, -07,
  * [SPEC-identity-access-05]
@@ -83,7 +84,8 @@ export function NodePage() {
   const incoming = useNodeEdges(env, id, "to", edgesEnabled);
   const history = useNodeHistory(env, id, tab === "history" && node.isSuccess);
   const depth = depthOf(searchParams.get("depth"));
-  const neighbourhood = useNeighbourhood(env, id, depth, tab === "overview" && node.isSuccess);
+  // Overview's focus graph and the Edges tab's network paths share one query at the page's depth.
+  const neighbourhood = useNeighbourhood(env, id, depth, (tab === "overview" || tab === "edges") && node.isSuccess);
   const me = useMe();
   const teams = useTeams();
   const [stale, setStale] = useState(false);
@@ -164,7 +166,14 @@ export function NodePage() {
       </section>
       <NodeTabs active={tab} onSelect={onSelect}>
         {tab === "edges" ? (
-          <EdgesPanel env={env} node={node.data} canEdit={canEdit} outgoing={outgoing} incoming={incoming} />
+          <EdgesPanel
+            env={env}
+            node={node.data}
+            canEdit={canEdit}
+            outgoing={outgoing}
+            incoming={incoming}
+            neighbourhood={neighbourhood}
+          />
         ) : tab === "history" ? (
           <HistoryPanel history={history} />
         ) : (

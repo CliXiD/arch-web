@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import type { Edge } from "../api/nodes";
@@ -26,12 +26,14 @@ function EdgeRow({
   edge,
   outgoing,
   managedBy,
+  pathCell,
   actions,
 }: {
   env: string;
   edge: Edge;
   outgoing: boolean;
   managedBy?: (edge: Edge) => string;
+  pathCell?: (edge: Edge) => ReactNode;
   actions?: EdgeActions;
 }) {
   const [deleting, setDeleting] = useState(false);
@@ -57,6 +59,7 @@ function EdgeRow({
         <td className={cellClass}>
           <Attributes attributes={edge.attributes} empty="None" />
         </td>
+        {pathCell && <td className={cellClass}>{pathCell(edge)}</td>}
         {actions && (
           <td className={cellClass}>
             <div className="flex gap-2">
@@ -83,7 +86,7 @@ function EdgeRow({
       </tr>
       {actions && deleting && (
         <tr>
-          <td colSpan={4} className={cellClass}>
+          <td colSpan={pathCell ? 5 : 4} className={cellClass}>
             <DeleteEdge
               edge={edge}
               question={`Delete the ${description}?`}
@@ -106,21 +109,24 @@ function EdgeRow({
 
 /**
  * One direction of a node's edges as a table named by its heading: the edge type, the other node
- * (a link to its page) and the edge's attributes. With actions, each row also has Edit and Delete,
- * whose confirmation opens under the row; with managedBy, each row says who manages the edge.
- * [SPEC-app-focus-view-04], [NFR-006], [SPEC-editing-history-03]
+ * (a link to its page) and the edge's attributes. With pathCell, a Network path column follows the
+ * attributes. With actions, each row also has Edit and Delete, whose confirmation opens under the
+ * row; with managedBy, each row says who manages the edge.
+ * [SPEC-app-focus-view-02], -04, [NFR-006], [SPEC-editing-history-03]
  */
 export function EdgeTable({
   env,
   edges,
   direction,
   managedBy,
+  pathCell,
   actions,
 }: {
   env: string;
   edges: Edge[];
   direction: "outgoing" | "incoming";
   managedBy?: (edge: Edge) => string;
+  pathCell?: (edge: Edge) => ReactNode;
   actions?: EdgeActions;
 }) {
   const outgoing = direction === "outgoing";
@@ -148,6 +154,11 @@ export function EdgeTable({
                 <th scope="col" className={`${cellClass} font-medium`}>
                   Attributes
                 </th>
+                {pathCell && (
+                  <th scope="col" className={`${cellClass} font-medium`}>
+                    Network path
+                  </th>
+                )}
                 {actions && (
                   <th scope="col" className={`${cellClass} font-medium`}>
                     Actions
@@ -157,7 +168,15 @@ export function EdgeTable({
             </thead>
             <tbody>
               {edges.map((e) => (
-                <EdgeRow key={e.uid} env={env} edge={e} outgoing={outgoing} managedBy={managedBy} actions={actions} />
+                <EdgeRow
+                  key={e.uid}
+                  env={env}
+                  edge={e}
+                  outgoing={outgoing}
+                  managedBy={managedBy}
+                  pathCell={pathCell}
+                  actions={actions}
+                />
               ))}
             </tbody>
           </table>

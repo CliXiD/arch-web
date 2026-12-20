@@ -103,6 +103,34 @@ export const neighbourhood2: Neighbourhood = {
   paths: [],
 };
 
+const pathCallsPayments = edge("uid-p-calls-pay", "calls", "orders-api", "payments-api", { protocol: "https" });
+const pathCallsLedger = edge("uid-p-calls-ledger", "calls", "orders-api", "ledger");
+const pathDependsOn = edge("uid-p-depends", "depends_on", "orders-api", "billing");
+
+/**
+ * orders-api's neighbourhood with network paths: it calls payments-api through vpc-prod and
+ * transit-gw (not in nodes), calls ledger with no path, depends on billing and routes via vpc-prod.
+ */
+export const pathsNeighbourhood: Neighbourhood = {
+  node: ordersApi,
+  nodes: [
+    near("billing", "Billing", "service", "payments"),
+    near("ledger", "Ledger", "service", "payments"),
+    near("payments-api", "Payments API", "service", "payments"),
+    near("vpc-prod", "VPC prod", "vpc", "platform"),
+  ],
+  edges: [
+    pathCallsLedger,
+    pathCallsPayments,
+    pathDependsOn,
+    edge("uid-p-routes", "routes_via", "orders-api", "vpc-prod"),
+  ],
+  paths: [{ edge_uid: "uid-p-calls-pay", via: ["vpc-prod", "transit-gw"] }],
+};
+
+/** orders-api's outgoing edges matching pathsNeighbourhood, one page. */
+export const pathsOutgoingPage = { items: [pathCallsLedger, pathCallsPayments, pathDependsOn], next_cursor: null };
+
 /** A neighbourhood with no other node. */
 export const lonelyNeighbourhood: Neighbourhood = { node: ordersApi, nodes: [], edges: [], paths: [] };
 
