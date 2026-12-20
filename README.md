@@ -673,6 +673,33 @@ Tests don't depend on finishing within 1 s under CPU load: Testing Library's asy
 (`findBy*`, `waitFor`) is 3 s, set in `src/test/setup.ts`, and Vitest's per-test timeout is 10 s,
 set in `vite.config.ts`. Don't pass a `timeout` to single queries.
 
+## End-to-end tests
+
+A Playwright suite in `e2e/` (Chromium only) signs in through Keycloak as `viewer` and `editor` and
+checks read-only flows on the sample graph: the landscape, search, a node page and the impact view.
+It writes nothing to the model. It needs the hub's local stack:
+
+```bash
+# in the hub
+dev/bin/stack up arch-api          # Postgres, Keycloak and the API on 8080
+dev/bin/apply-env arch-web         # the VITE_* values in .env
+# on an empty database, in arch-api: go run ./cmd/arch-api seed --sample
+```
+
+Then, in this repo:
+
+```bash
+pnpm exec playwright install chromium   # once
+pnpm e2e
+```
+
+`pnpm e2e` reuses a dev server on <http://localhost:5173> (the stack's `arch-web` profile or a running
+`pnpm dev`) or starts one; the realm's `arch-web` client accepts only that origin. The sign-in state
+(`e2e/.auth/`), `test-results/` and `playwright-report/` are git-ignored: they hold Keycloak cookies
+and access tokens.
+
+The suite is not part of the checks above or `ci.yml`, and does not run in CI yet.
+
 ## Documents
 
 In the hub's `docs/`: specs `specs/001_identity-access.md`, `specs/002_model.md`,
