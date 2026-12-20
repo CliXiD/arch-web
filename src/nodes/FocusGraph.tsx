@@ -4,6 +4,8 @@ import { Link } from "react-router";
 import type { Neighbourhood, NeighbourhoodNode, useNeighbourhood } from "../api/nodes";
 import { buttonClass } from "../components/StatusMessage";
 import { type FocusColumn, focusColumns } from "./focus";
+import { NetworkPathLinks } from "./NetworkPathLinks";
+import { networkPath, type PathElement } from "./networkPath";
 import { nodePath } from "./paths";
 
 export const depths = [1, 2, 3] as const;
@@ -28,7 +30,19 @@ function NodeLink({ env, node }: { env: string; node: NeighbourhoodNode }) {
   );
 }
 
-function Column({ env, column }: { env: string; column: FocusColumn }) {
+/**
+ * A column of the focus graph. With paths (Calls / depends on), each entry the root calls shows its
+ * network path, or "No network path modelled", under it. [SPEC-app-focus-view-02]
+ */
+function Column({
+  env,
+  column,
+  paths,
+}: {
+  env: string;
+  column: FocusColumn;
+  paths?: Map<string, PathElement[] | undefined>;
+}) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="flex min-w-48 flex-1 flex-col gap-2 rounded-md border border-slate-200 bg-white p-3">
@@ -42,6 +56,7 @@ function Column({ env, column }: { env: string; column: FocusColumn }) {
           {column.entries.map((entry) => (
             <li key={entry.node.id}>
               <NodeLink env={env} node={entry.node} />
+              {paths?.has(entry.node.id) && <NetworkPathLinks env={env} path={paths.get(entry.node.id)} />}
               {entry.links.length > 0 && <p className="text-xs text-slate-600">{entry.links.join(", ")}</p>}
               {entry.children.length > 0 && (
                 <ul className="mt-1 flex flex-col gap-1 border-l border-slate-200 pl-3">
@@ -64,14 +79,20 @@ function Column({ env, column }: { env: string; column: FocusColumn }) {
 /**
  * The focus graph: the node in the middle, the columns of its incoming links before it and of its
  * outgoing links and Other links after it, each neighbour a link to its page with deeper nodes
- * nested under it. Semantic HTML, no canvas; the Edges tab stays the list alternative.
- * [SPEC-app-focus-view-01], [NFR-006]
+ * nested under it, and the network path of each node it calls. Semantic HTML, no canvas; the Edges
+ * tab stays the list alternative. [SPEC-app-focus-view-01], -02, [NFR-006]
  */
 export function FocusGraph({ env, neighbourhood }: { env: string; neighbourhood: Neighbourhood }) {
   const columns = focusColumns(neighbourhood);
   const incoming = columns.filter((c) => c.id === "called_by");
   const outgoing = columns.filter((c) => c.id !== "called_by");
   const { node } = neighbourhood;
+  // The network path of each target of the root's outgoing calls edges, undefined without one.
+  const callPaths = new Map(
+    neighbourhood.edges
+      .filter((e) => e.type === "calls" && e.from === node.id && e.to !== node.id)
+      .map((e) => [e.to, networkPath(neighbourhood, e)]),
+  );
   return (
     <div className="flex flex-wrap items-start gap-3">
       {incoming.map((c) => (
@@ -84,7 +105,7 @@ export function FocusGraph({ env, neighbourhood }: { env: string; neighbourhood:
         </span>
       </div>
       {outgoing.map((c) => (
-        <Column key={c.id} env={env} column={c} />
+        <Column key={c.id} env={env} column={c} paths={c.id === "calls" ? callPaths : undefined} />
       ))}
     </div>
   );

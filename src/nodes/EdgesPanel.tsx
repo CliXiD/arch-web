@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
 
 import { useAllEdgeTypes, useGraph, useTeams } from "../api/graph";
-import { type Edge, type Node, useNodeEdges } from "../api/nodes";
+import { type Edge, type Node, useNeighbourhood, useNodeEdges } from "../api/nodes";
 import { buttonClass } from "../components/StatusMessage";
 import { EdgeForm } from "./EdgeForm";
 import { type EdgeActions, EdgeTable } from "./EdgeTable";
+import { NetworkPathLinks } from "./NetworkPathLinks";
+import { networkPath } from "./networkPath";
 import { StaleAlert } from "./StaleAlert";
 
 type EdgesQuery = ReturnType<typeof useNodeEdges>;
@@ -20,7 +22,8 @@ const staleMessage = "Someone else changed this edge since you opened it.";
  * Outgoing and each outgoing edge has Edit and Delete (display only, the API is the access
  * control); incoming edges belong to their source's owner, so they only say who manages them.
  * A 412 shows the stale alert, whose Reload refetches the edges and reopens an edit with the newer
- * edge. [SPEC-editing-history-03], -05, [SPEC-identity-access-05]
+ * edge. Outgoing calls edges show their network path from the node's neighbourhood.
+ * [SPEC-app-focus-view-02], [SPEC-editing-history-03], -05, [SPEC-identity-access-05]
  */
 export function EdgesPanel({
   env,
@@ -28,12 +31,14 @@ export function EdgesPanel({
   canEdit,
   outgoing,
   incoming,
+  neighbourhood,
 }: {
   env: string;
   node: Node;
   canEdit: boolean;
   outgoing: EdgesQuery;
   incoming: EdgesQuery;
+  neighbourhood: ReturnType<typeof useNeighbourhood>;
 }) {
   const graph = useGraph(env);
   const teams = useTeams();
@@ -77,6 +82,13 @@ export function EdgesPanel({
     const owner = graphNodes.get(edge.from)?.owner;
     if (!owner) return `Managed by the owner of ${edge.from}`;
     return `Managed by ${teams.data?.find((t) => t.id === owner)?.name ?? owner}`;
+  };
+
+  const pathCell = (edge: Edge) => {
+    if (edge.type !== "calls") return null;
+    if (neighbourhood.isError) return <p className="text-xs text-slate-600">Couldn&apos;t load the network path</p>;
+    if (!neighbourhood.data) return <p className="text-xs text-slate-600">Loading…</p>;
+    return <NetworkPathLinks env={env} path={networkPath(neighbourhood.data, edge)} />;
   };
 
   const open = (next: OpenForm, from: HTMLButtonElement | null) => {
@@ -135,7 +147,13 @@ export function EdgesPanel({
           }}
         />
       )}
-      <EdgeTable env={env} edges={outgoing.data} direction="outgoing" actions={canEdit ? actions : undefined} />
+      <EdgeTable
+        env={env}
+        edges={outgoing.data}
+        direction="outgoing"
+        pathCell={pathCell}
+        actions={canEdit ? actions : undefined}
+      />
       <EdgeTable env={env} edges={incoming.data} direction="incoming" managedBy={managedBy} />
     </div>
   );
