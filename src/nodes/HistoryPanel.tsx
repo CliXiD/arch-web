@@ -1,46 +1,11 @@
 import type { Change, useNodeHistory } from "../api/nodes";
 import { formatTime } from "../changes/format";
 import { buttonClass } from "../components/StatusMessage";
-import { actorLabel, changeLabel, fieldChanges } from "./historyDiff";
+import { FieldDiff } from "./FieldDiff";
+import { actorLabel, changeLabel } from "./historyDiff";
 import { formatRelative } from "./relativeTime";
 
 type HistoryQuery = ReturnType<typeof useNodeHistory>;
-
-const cellClass = "px-3 py-1.5 text-left align-top";
-
-/** An update's changed fields as a Field / Before / After table, or "No field changes". */
-function FieldDiff({ change }: { change: Change }) {
-  const rows = fieldChanges(change.before, change.after);
-  if (rows.length === 0) return <p className="text-sm text-slate-600">No field changes</p>;
-  return (
-    <div className="w-full max-w-3xl overflow-x-auto rounded-md border border-slate-200 bg-white">
-      <table className="w-full border-collapse text-sm">
-        <thead className="border-b border-slate-200 bg-slate-50">
-          <tr>
-            <th scope="col" className={cellClass}>
-              Field
-            </th>
-            <th scope="col" className={cellClass}>
-              Before
-            </th>
-            <th scope="col" className={cellClass}>
-              After
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {rows.map((row) => (
-            <tr key={row.field}>
-              <td className={`${cellClass} break-all font-medium`}>{row.field}</td>
-              <td className={`${cellClass} break-all`}>{row.before}</td>
-              <td className={`${cellClass} break-all`}>{row.after}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 /** One entry: when (relative, absolute on hover and focus), who, what, its source and, for an update, its diff. */
 function HistoryEntry({ change }: { change: Change }) {

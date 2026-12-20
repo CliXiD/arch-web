@@ -27,7 +27,7 @@ export type EdgeCreate = components["schemas"]["EdgeCreate"];
 export type EdgePatch = components["schemas"]["EdgePatch"];
 
 /** The ApiError of a failed response: its status and problem type, never the body. */
-function apiError(response: Response, error: unknown): ApiError {
+export function apiError(response: Response, error: unknown): ApiError {
   const problemType = (error as { type?: unknown } | undefined)?.type;
   return new ApiError(response.status, typeof problemType === "string" ? problemType : undefined);
 }
