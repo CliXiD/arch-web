@@ -581,8 +581,15 @@ to `/`.
   (`GET /api/v1/environments`, by sort) with Id, Name and Order (the 1-based position in the list,
   not the raw sort). States: "Loading environments…"; "Couldn't load environments" with "Try
   again"; "No environments yet". After each write, failed or not, the environments list refreshes,
-  so the landscape's environment picker and its default follow without a reload. Reorder isn't
-  available yet.
+  so the landscape's environment picker and its default follow without a reload.
+  - Reorder: each row has "Move <name> up" and "Move <name> down", which send
+    `POST /api/v1/environments/{id}/swap` with the previous or next row's id as `with`; the rows
+    show the refetched list, nothing moves before that. "Move <name> up" is disabled on the first
+    row (described "Already first") and "Move <name> down" on the last ("Already last"); both of a
+    row's moves are disabled while its move is pending. After a move, focus stays on the row's
+    button for the same direction, or on its other move button when the row reached the top or
+    bottom. Any failure shows "Couldn't reorder environments. Try again."; starting another move,
+    rename or delete clears it.
   - "Add an environment": Id (checked as typed against the node id rule) and Name ("Enter a name"
     when empty); an invalid field sends nothing. "Create environment" (disabled while saving) sends
     `POST /api/v1/environments` with the id, the name and a `sort` one past the highest loaded (`1`
