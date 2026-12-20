@@ -38,6 +38,9 @@ function stubEnvironments(
     "/api/v1/environments/dev": onEnvironments,
     "/api/v1/environments/uat": onEnvironments,
     "/api/v1/environments/prod": onEnvironments,
+    "/api/v1/environments/dev/swap": onEnvironments,
+    "/api/v1/environments/uat/swap": onEnvironments,
+    "/api/v1/environments/prod/swap": onEnvironments,
   });
   return { fetchMock, writes };
 }
@@ -50,6 +53,31 @@ const environmentGets = (fetchMock: ReturnType<typeof stubApi>) =>
 
 // The fixtures' names equal their ids, so the first matching cell is the id's.
 const row = (id: string) => screen.getAllByRole("cell", { name: id })[0]!.closest("tr")!;
+
+/** The environments fixture in the order of ids, with sorts 1, 2, 3. */
+const ordered = (...ids: string[]) => ({ body: { items: ids.map((id, i) => ({ id, name: id, sort: i + 1 })) } });
+
+/** The ids of the table's rows, in order. */
+const rowIds = () =>
+  within(screen.getByRole("table"))
+    .getAllByRole("row")
+    .slice(1)
+    .map((r) => within(r).getAllByRole("cell")[0]!.textContent);
+
+/**
+ * Stubs the list as order and every swap as a 200 that makes the list next (or as reply when given).
+ */
+function stubSwaps(order: string[], next: string[], reply?: () => Reply | Promise<Reply>) {
+  let current = order;
+  return stubEnvironments(
+    () => ordered(...current),
+    () => {
+      if (reply) return reply() as Reply;
+      current = next;
+      return ordered(...next);
+    },
+  );
+}
 
 const conflict = { status: 409, body: { type: "/problems/conflict", title: "Conflict", status: 409 } };
 
@@ -376,5 +404,113 @@ describe("environments page", () => {
       await user.click(screen.getByRole("button", { name: "Delete environment" }));
       expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't delete the environment");
     });
+  });
+
+  describe("reorder", () => {
+    it("disables Move up on the first row and Move down on the last, describing why", async () => {
+      stubEnvironments();
+      renderAt("/admin/environments");
+
+      const devUp = await screen.findByRole("button", { name: "Move dev up" });
+      expect(devUp).toBeDisabled();
+      expect(devUp).toHaveAccessibleDescription("Already first");
+      const prodDown = screen.getByRole("button", { name: "Move prod down" });
+      expect(prodDown).toBeDisabled();
+      expect(prodDown).toHaveAccessibleDescription("Already last");
+      for (const name of ["Move dev down", "Move uat up", "Move uat down", "Move prod up"]) {
+        expect(screen.getByRole("button", { name })).toBeEnabled();
+        expect(screen.getByRole("button", { name })).toHaveAccessibleDescription("");
+      }
+    });
+
+    it("disables both moves of a single environment", async () => {
+      stubEnvironments(() => ordered("dev"));
+      renderAt("/admin/environments");
+
+      expect(await screen.findByRole("button", { name: "Move dev up" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Move dev down" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Move dev down" })).toHaveAccessibleDescription("Already last");
+    });
+
+    it("sends POST /environments/{id}/swap with exactly the neighbour's id", async () => {
+      const user = userEvent.setup();
+      const { writes } = stubSwaps(["dev", "uat", "prod"], ["dev", "uat", "prod"]);
+      renderAt("/admin/environments");
+
+      await user.click(await screen.findByRole("button", { name: "Move uat up" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Move uat up" })).toBeEnabled());
+      await user.click(screen.getByRole("button", { name: "Move uat down" }));
+      await waitFor(() => expect(writes).toHaveLength(2));
+      expect(writes).toEqual([
+        { method: "POST", path: "/api/v1/environments/uat/swap", body: { with: "dev" } },
+        { method: "POST", path: "/api/v1/environments/uat/swap", body: { with: "prod" } },
+      ]);
+    });
+
+    it("requests the list again after a move and shows the new order, with nothing moved before", async () => {
+      const user = userEvent.setup();
+      let answer: (reply: Reply) => void = () => {};
+      let current = ["dev", "uat", "prod"];
+      const { fetchMock } = stubEnvironments(
+        () => ordered(...current),
+        () =>
+          new Promise<Reply>((resolve) => {
+            answer = resolve;
+          }) as unknown as Reply,
+      );
+      renderAt("/admin/environments");
+
+      await user.click(await screen.findByRole("button", { name: "Move uat up" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Move uat up" })).toBeDisabled());
+      expect(rowIds()).toEqual(["dev", "uat", "prod"]);
+      const before = environmentGets(fetchMock);
+      current = ["uat", "dev", "prod"];
+      answer(ordered("uat", "dev"));
+      await waitFor(() => expect(rowIds()).toEqual(["uat", "dev", "prod"]));
+      expect(environmentGets(fetchMock)).toBeGreaterThan(before);
+    });
+
+    it("disables the row's moves while its swap is pending", async () => {
+      const user = userEvent.setup();
+      stubEnvironments(undefined, () => new Promise<Reply>(() => {}) as unknown as Reply);
+      renderAt("/admin/environments");
+
+      await user.click(await screen.findByRole("button", { name: "Move uat up" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Move uat up" })).toBeDisabled());
+      expect(screen.getByRole("button", { name: "Move uat down" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Move uat up" })).toHaveAccessibleDescription("");
+      expect(screen.getByRole("button", { name: "Move prod up" })).toBeEnabled();
+    });
+
+    it.each([
+      ["down", ["dev", "uat", "prod"], ["dev", "prod", "uat"], "Move uat up"],
+      ["up", ["dev", "uat", "prod"], ["uat", "dev", "prod"], "Move uat down"],
+      ["down", ["dev", "uat", "prod", "qa"], ["dev", "prod", "uat", "qa"], "Move uat down"],
+      ["up", ["dev", "qa", "uat", "prod"], ["dev", "uat", "qa", "prod"], "Move uat up"],
+    ])("after Move uat %s from %j to %j, focuses %s", async (direction, order, next, focused) => {
+      const user = userEvent.setup();
+      stubSwaps(order, next);
+      renderAt("/admin/environments");
+
+      await user.click(await screen.findByRole("button", { name: `Move uat ${direction}` }));
+      await waitFor(() => expect(rowIds()).toEqual(next));
+      await waitFor(() => expect(screen.getByRole("button", { name: focused })).toHaveFocus());
+    });
+
+    it.each([500, 404])(
+      "shows Couldn't reorder environments. Try again. on a %i and keeps the order",
+      async (status) => {
+        const user = userEvent.setup();
+        stubSwaps(["dev", "uat", "prod"], ["dev", "uat", "prod"], () => ({ status, body: { status } }));
+        renderAt("/admin/environments");
+
+        await user.click(await screen.findByRole("button", { name: "Move uat up" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't reorder environments. Try again.");
+        expect(rowIds()).toEqual(["dev", "uat", "prod"]);
+
+        await user.click(screen.getByRole("button", { name: "Rename uat" }));
+        expect(screen.queryByText("Couldn't reorder environments. Try again.")).not.toBeInTheDocument();
+      },
+    );
   });
 });

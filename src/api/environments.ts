@@ -59,3 +59,24 @@ export function useDeleteEnvironment() {
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ["environments"] }),
   });
 }
+
+/**
+ * POST /api/v1/environments/{id}/swap: swaps the sort of two environments in one transaction. Stays
+ * pending until the environments list has been refetched, so the caller sees the new order when it
+ * settles. [SPEC-admin-05]
+ */
+export function useSwapEnvironments() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, with: other }: { id: string; with: string }) => {
+      const { data, error, response } = await api.POST("/api/v1/environments/{id}/swap", {
+        params: { path: { id } },
+        body: { with: other },
+      });
+      if (!data) throw problemError(response, error);
+      return data;
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["environments"] }),
+  });
+}

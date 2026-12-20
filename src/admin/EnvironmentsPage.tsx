@@ -1,6 +1,12 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 
-import { useCreateEnvironment, useDeleteEnvironment, useRenameEnvironment } from "../api/environments";
+import {
+  useCreateEnvironment,
+  useDeleteEnvironment,
+  useRenameEnvironment,
+  useSwapEnvironments,
+} from "../api/environments";
 import { type Environment, useEnvironments } from "../api/impact";
 import { ApiError } from "../api/me";
 import { FieldMessage, inputClass, secondaryButtonClass } from "../changes/ChangeRequestForm";
@@ -27,11 +33,15 @@ const aria = (id: string, messages: string[] | undefined) => ({
 /**
  * /admin/environments: every environment in its configured order, and the forms to add, rename and
  * delete one. An environment can be deleted only while it holds no node; the API says so with a
- * 409. Reorder isn't available yet. [SPEC-admin-05]
+ * 409. Move <name> up / down swaps a row with its neighbour (POST /environments/{id}/swap), then shows
+ * the refetched list; nothing moves before that. Move up is disabled on the first row ("Already
+ * first") and Move down on the last ("Already last"); both are disabled while the row's move is
+ * pending. Afterwards focus stays on the same-direction button, or on the other one when the row
+ * reached an end. A failed move shows "Couldn't reorder environments. Try again." [SPEC-admin-05]
  */
 export function EnvironmentsPage() {
   const environments = useEnvironments();
-  // The outcome of a row's rename or delete that the row itself can't show (it may be gone).
+  // The outcome of a row's rename, delete or move that the row itself can't show (it may be gone).
   const [notice, setNotice] = useState<string>();
 
   return (
@@ -79,8 +89,16 @@ export function EnvironmentsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {environments.data.map((environment, index) => (
-                <EnvironmentRow key={environment.id} environment={environment} order={index + 1} onNotice={setNotice} />
+              {environments.data.map((environment, index, all) => (
+                <EnvironmentRow
+                  key={environment.id}
+                  environment={environment}
+                  order={index + 1}
+                  previous={all[index - 1]?.id}
+                  next={all[index + 1]?.id}
+                  listUpdatedAt={environments.dataUpdatedAt}
+                  onNotice={setNotice}
+                />
               ))}
             </tbody>
           </table>
@@ -93,15 +111,23 @@ export function EnvironmentsPage() {
 
 /**
  * One environment: its id, its name (or the rename editor), its 1-based position in the list (not
- * the raw sort, which can have gaps), Rename and Delete.
+ * the raw sort, which can have gaps), Move up and Move down (swapping with previous and next, the
+ * neighbours' ids, undefined at the ends), Rename and Delete. listUpdatedAt is when the list it was
+ * rendered from was fetched.
  */
 function EnvironmentRow({
   environment,
   order,
+  previous,
+  next,
+  listUpdatedAt,
   onNotice,
 }: {
   environment: Environment;
   order: number;
+  previous: string | undefined;
+  next: string | undefined;
+  listUpdatedAt: number;
   onNotice: (message: string | undefined) => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -117,6 +143,24 @@ function EnvironmentRow({
   const questionId = useId();
   const rename = useRenameEnvironment();
   const remove = useDeleteEnvironment();
+  const swap = useSwapEnvironments();
+  const queryClient = useQueryClient();
+  const upButton = useRef<HTMLButtonElement>(null);
+  const downButton = useRef<HTMLButtonElement>(null);
+  // The direction of the last successful move and when the list it refetched was fetched: the row
+  // renders that list a little after the move settles, and focus waits for it.
+  const moved = useRef<{ direction: "up" | "down"; listAt: number }>(undefined);
+  const firstId = useId();
+  const lastId = useId();
+
+  useEffect(() => {
+    const move = moved.current;
+    if (!move || swap.isPending || listUpdatedAt < move.listAt) return;
+    moved.current = undefined;
+    // At an end the same-direction button is disabled, so focus goes to the other one.
+    const up = move.direction === "up" ? Boolean(previous) : !next;
+    (up ? upButton : downButton).current?.focus();
+  }, [swap.isPending, listUpdatedAt, previous, next]);
 
   useEffect(() => {
     if (confirming) keep.current?.focus();
@@ -169,6 +213,20 @@ function EnvironmentRow({
     if (event.key !== "Escape") return;
     event.stopPropagation();
     closeEditor();
+  };
+
+  const onMove = (direction: "up" | "down", other: string | undefined) => {
+    if (!other) return;
+    onNotice(undefined);
+    swap.mutate(
+      { id: environment.id, with: other },
+      {
+        onSuccess: () => {
+          moved.current = { direction, listAt: queryClient.getQueryState(["environments"])?.dataUpdatedAt ?? 0 };
+        },
+        onError: () => onNotice("Couldn't reorder environments. Try again."),
+      },
+    );
   };
 
   const closeConfirm = () => {
@@ -239,7 +297,37 @@ function EnvironmentRow({
       <td className={`${cellClass} text-right tabular-nums`}>{order}</td>
       <td className={cellClass}>
         <div className="flex flex-col items-end gap-2">
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              ref={upButton}
+              type="button"
+              className={secondaryButtonClass}
+              disabled={!previous || swap.isPending}
+              aria-describedby={previous ? undefined : firstId}
+              onClick={() => onMove("up", previous)}
+            >
+              Move {environment.name} up
+            </button>
+            {!previous && (
+              <span id={firstId} className="sr-only">
+                Already first
+              </span>
+            )}
+            <button
+              ref={downButton}
+              type="button"
+              className={secondaryButtonClass}
+              disabled={!next || swap.isPending}
+              aria-describedby={next ? undefined : lastId}
+              onClick={() => onMove("down", next)}
+            >
+              Move {environment.name} down
+            </button>
+            {!next && (
+              <span id={lastId} className="sr-only">
+                Already last
+              </span>
+            )}
             {!editing && (
               <button ref={renameButton} type="button" className={secondaryButtonClass} onClick={openEditor}>
                 Rename {environment.name}
