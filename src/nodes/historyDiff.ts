@@ -47,7 +47,8 @@ export function fieldChanges(before: Entity | null, after: Entity | null): Field
   return changes;
 }
 
-const actionLabel: Record<Change["action"], string> = {
+/** An action as a past-tense verb: Created, Updated or Deleted. */
+export const actionLabel: Record<Change["action"], string> = {
   create: "Created",
   update: "Updated",
   delete: "Deleted",

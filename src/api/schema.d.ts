@@ -257,7 +257,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A node's change_log rows and its edges' rows, newest first */
+        /** Change log rows, newest first: every row matching the filters, or a node's rows and its edges' rows */
         get: operations["get-history"];
         put?: never;
         post?: never;
@@ -564,8 +564,8 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /** @enum {string} */
-            entity: "node" | "edge" | "type" | "team" | "environment";
-            /** @description Node <environment>/<id>, edge uid, type node/<id> or edge/<id>, team or environment id. */
+            entity: "node" | "edge" | "type" | "team" | "environment" | "change_request";
+            /** @description Node <environment>/<id>, edge uid, type node/<id> or edge/<id>, team or environment id, change request <id>. */
             entity_key: string;
             /** Format: int64 */
             id: number;
@@ -3367,13 +3367,21 @@ export interface operations {
     };
     "get-history": {
         parameters: {
-            query: {
-                /** @description The entity whose history is read; only node in this version. */
-                entity: "node";
-                /** @description The node's environment. */
-                environment: string;
-                /** @description The node's id. */
-                id: string;
+            query?: {
+                /** @description Only rows of this entity. With environment and id it must be node. */
+                entity?: "node" | "edge" | "type" | "team" | "environment" | "change_request";
+                /** @description With id and entity node: the node's environment, to read that node's rows and its edges' rows. */
+                environment?: string;
+                /** @description With environment and entity node: the node's id. */
+                id?: string;
+                /** @description Only rows whose actor subject or actor name is exactly this (case-sensitive). */
+                actor?: string;
+                /** @description Only rows with this source. */
+                source?: "ui" | "api" | "yaml" | "discovery" | "import";
+                /** @description Only rows at or after this RFC 3339 date-time (inclusive). */
+                from?: string;
+                /** @description Only rows before this RFC 3339 date-time (exclusive); from must not be later. */
+                to?: string;
                 /** @description Page size. */
                 limit?: number;
                 /** @description Opaque cursor from a previous page's next_cursor. */

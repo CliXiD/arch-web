@@ -19,7 +19,7 @@ entry, the admin-only `/admin` area and its Teams page at `/admin/teams`, and it
 at `/admin/environments`. The edge slice adds Add edge, Edit and Delete on the node page's Edges
 tab. The types slice adds the Types page at `/admin/types`. The network paths slice shows the network
 path of each node the node calls, under it on the Overview tab and in the Edges tab's Network path
-column.
+column. The audit slice adds the Audit page at `/admin/audit`.
 
 ## Prerequisites
 
@@ -553,7 +553,7 @@ to `/`.
   "You need the admin role" on every `/admin` path, known or not: no admin content and no
   sub-navigation. This hides pages and nothing more: it is not access control, the API checks the
   role. For admins, an "Admin" sub-navigation (styled like the Main navigation, `aria-current="page"`
-  on the current entry) lists Teams, Environments and Types; `/admin` redirects to `/admin/teams`, and an unknown admin path
+  on the current entry) lists Teams, Environments, Types and Audit; `/admin` redirects to `/admin/teams`, and an unknown admin path
   shows "Page not found".
 - **`/admin/teams`** (SPEC-admin-04): "Teams", with the explanation "Team ids must match the
   Keycloak group names; a user's `teams` claim only grants rights on teams that exist here.", and a
@@ -648,6 +648,24 @@ to `/`.
     delete shows "Type <id> no longer exists" and closes the form. Anything else: "Couldn't create
     the type", "Couldn't save the type" or "Couldn't delete the type". Editing a field clears the
     form's server errors.
+- **`/admin/audit`** (SPEC-admin-06): "Audit", every change in the change log, newest first, from
+  `GET /api/v1/history` with only the filters that are set, 50 at a time with "Load more"
+  (disabled while loading).
+  - Filters: Actor (exact match on the username or subject), Entity ("Any", Node, Edge, Type,
+    Team, Environment, Change request), Source ("Any", ui, api, yaml, discovery, import), From and
+    To (dates). "Apply" writes the set ones to the URL as `actor`, `entity`, `source`, `from` and
+    `to` (`YYYY-MM-DD`) and drops the empty ones, so a link reproduces the view and Back restores
+    the previous one. The form fills from the URL; an unknown entity or source, or a malformed
+    date, is ignored. From is sent as local midnight of its day and To as local midnight of the
+    next day (RFC 3339), so both days are included. From after To shows "From must be on or before
+    To" and sends nothing.
+  - Each entry shows when (the absolute time in a `<time>`), who (" (service)" after a service
+    account), the action (Created, Updated, Deleted), the entity and its key, and the source.
+    "Show changes" / "Hide changes" (`aria-expanded`) reveals the same Field / Before / After diff
+    as the History tab, for creates and deletes too ("None" on the missing side). Values are text
+    only.
+  - States: "Loading changes…"; "Couldn't load the changes" with "Try again" (first or next page);
+    "No changes match these filters".
 
 ## Configuration
 

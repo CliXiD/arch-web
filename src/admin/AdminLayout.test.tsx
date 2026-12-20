@@ -18,11 +18,12 @@ function stubAdmin(me: Reply) {
     "/api/v1/teams": { body: adminTeams },
     "/api/v1/environments": { body: environments },
     "/api/v1/types": { body: adminTypes },
+    "/api/v1/history": { body: { items: [], next_cursor: null } },
   });
 }
 
 describe("admin area", () => {
-  it("shows an admin the Admin link, current on /admin/teams, and the Admin navigation with Teams, Environments and Types", async () => {
+  it("shows an admin the Admin link, current on /admin/teams, and the Admin navigation with Teams, Environments, Types and Audit", async () => {
     stubAdmin({ body: adminMe });
     renderAt("/admin/teams");
 
@@ -33,14 +34,28 @@ describe("admin area", () => {
 
     const sub = await screen.findByRole("navigation", { name: "Admin" });
     const links = within(sub).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual(["Teams", "Environments", "Types"]);
+    expect(links.map((l) => l.textContent)).toEqual(["Teams", "Environments", "Types", "Audit"]);
     expect(links[0]).toHaveAttribute("href", "/admin/teams");
     expect(links[0]).toHaveAttribute("aria-current", "page");
     expect(links[1]).toHaveAttribute("href", "/admin/environments");
     expect(links[1]).not.toHaveAttribute("aria-current");
     expect(links[2]).toHaveAttribute("href", "/admin/types");
     expect(links[2]).not.toHaveAttribute("aria-current");
+    expect(links[3]).toHaveAttribute("href", "/admin/audit");
+    expect(links[3]).not.toHaveAttribute("aria-current");
     expect(await screen.findByRole("heading", { name: "Teams" })).toBeInTheDocument();
+  });
+
+  it("marks Audit current on /admin/audit for an admin", async () => {
+    stubAdmin({ body: adminMe });
+    renderAt("/admin/audit");
+
+    const main = within(await screen.findByRole("banner")).getByRole("navigation", { name: "Main" });
+    expect(await within(main).findByRole("link", { name: "Admin" })).toHaveAttribute("aria-current", "page");
+    const sub = await screen.findByRole("navigation", { name: "Admin" });
+    expect(within(sub).getByRole("link", { name: "Audit" })).toHaveAttribute("aria-current", "page");
+    expect(within(sub).getByRole("link", { name: "Teams" })).not.toHaveAttribute("aria-current");
+    expect(await screen.findByRole("heading", { name: "Audit" })).toBeInTheDocument();
   });
 
   it("marks Environments current on /admin/environments, with the Admin link still current", async () => {
