@@ -17,7 +17,9 @@ slice adds `/nodes/:env/:id/edit`, the same form for an existing node, and Edit,
 "Owned by <team>" on the node page and the landscape's side panel. The admin slice adds the Admin
 entry, the admin-only `/admin` area and its Teams page at `/admin/teams`, and its Environments page
 at `/admin/environments`. The edge slice adds Add edge, Edit and Delete on the node page's Edges
-tab. The types slice adds the Types page at `/admin/types`.
+tab. The types slice adds the Types page at `/admin/types`. The network paths slice shows the network
+path of each node the node calls, under it on the Overview tab and in the Edges tab's Network path
+column.
 
 ## Prerequisites
 
@@ -328,22 +330,31 @@ to `/`.
     the node, then "Calls / depends on" (outgoing `calls`, `depends_on`), "Runs on", "Stores data
     in", "Owned by" (outgoing `runs_on`, `stores_data_in`, `owned_by`) and "Other links": every
     other edge of the node, each labelled with its type and direction (`audits (outgoing)`,
-    `routes_via (incoming)`). Outgoing `routes_via` is not shown; its network paths come later. A
+    `routes_via (incoming)`). Outgoing `routes_via` is not shown. A
     neighbour sits in each column one of the node's edges places it in, as its name (a link to its
     page), type and owner team; an empty column says "None". Nodes 2 or 3 hops away are nested,
     once, under a direct neighbour on one of their shortest one-direction paths, with "2 hops" or
     "3 hops"; the first column, then the smallest neighbour id, wins a tie. Columns order their
     neighbours by name, then id. The "Depth" control (1, 2, 3) lives in `?depth=` (absent or any
     other value is 1), replacing the history entry and keeping other parameters. It loads only on
-    the Overview tab, after the node has loaded. "Loading the focus graph…" while it loads;
+    the Overview and Edges tabs, after the node has loaded. "Loading the focus graph…" while it loads;
     "Couldn't load the focus graph" with "Try again" on an error; "This node has no links yet",
     without the Depth control, when the node has no neighbours.
+  - Network paths (SPEC-app-focus-view-02): each node the node `calls` gets, under it in "Calls /
+    depends on", its network path from the neighbourhood's `paths`: a list named "Network path to
+    <target>" of links to each node's page, the node, each network node in order, then the target,
+    separated by "→" (an element not among the neighbours shows its id). Without a path it says
+    "No network path modelled". Entries reached only by `depends_on`, and other columns, show none.
   - Edges tab (NFR-006, the list alternative to the focus graph): "Outgoing" and "Incoming" tables
     with Type, To or From (a link to that node's page) and Attributes ("None" when empty), from
     `GET /api/v1/edges?environment=&from=` / `&to=` with `limit=500`, following every `next_cursor`
     in one request each. They load only on the Edges tab, after the node has loaded. An empty
     direction says "No outgoing edges" or "No incoming edges". "Loading edges…" while they load;
     "Couldn't load the edges" with "Try again" (both directions) on an error.
+    - Outgoing has a "Network path" column after Attributes: the same path or "No network path
+      modelled" for `calls` rows, empty for the others. It comes from the Overview's neighbourhood
+      query at the page's depth, which the Edges tab also loads; while it loads `calls` cells say
+      "Loading…", and on an error "Couldn't load the network path".
     - Who sees the actions (SPEC-identity-access-05, SPEC-editing-history-03): the users who get
       the node's Edit and Delete also get an "Add edge" button above Outgoing, and an Actions
       column on Outgoing with "Edit" and "Delete" on each row, named "Edit <type> edge to <target>"
