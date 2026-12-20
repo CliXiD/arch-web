@@ -45,6 +45,64 @@ The realm's `arch-web` client accepts redirects to `http://localhost:5173/*` onl
 works on that port. Tokens are kept in memory, so a reload signs in again (Keycloak returns at
 once while its session lives).
 
+## Container image
+
+`Dockerfile` builds the SPA (`node:26-alpine`, pnpm from `packageManager`, no `VITE_*` values)
+and serves `dist/` from non-root nginx (`nginxinc/nginx-unprivileged`, alpine) on port `8080`.
+One image serves every environment: at start the container writes `/config.json` from its
+environment (see *Configuration*).
+
+```bash
+docker build -t arch-web .
+docker run --rm -p 5173:8080 \
+  -e API_BASE_URL=http://localhost:8080 \
+  -e OIDC_AUTHORITY=http://localhost:8180/realms/arch \
+  -e OIDC_CLIENT_ID=arch-web arch-web    # http://localhost:5173
+```
+
+Host port 5173, because the realm's `arch-web` client accepts redirects there only.
+
+| env var (all required) | `/config.json` key | example |
+|---|---|---|
+| `API_BASE_URL` | `apiBaseUrl` | `http://localhost:8080` |
+| `OIDC_AUTHORITY` | `oidcAuthority` | `http://localhost:8180/realms/arch` |
+| `OIDC_CLIENT_ID` | `oidcClientId` | `arch-web` |
+
+- `docker/entrypoint.d/40-arch-config.sh` runs before nginx starts. A missing or empty variable
+  stops the container with `config: <NAME> is required`, a URL without `http://` or `https://`
+  with `config: <NAME> is invalid`; values are never printed. It writes `config.json` (JSON
+  encoded) and the security headers into `/tmp/arch-web`; with a read-only root filesystem, mount
+  a writable volume at `/tmp`.
+- It runs as the image's `nginx` user (uid 101).
+- `docker/nginx/default.conf`: client routes without a file (`/landscape`, `/nodes/prod/x`) get
+  `index.html`; a missing `/assets/...` file is a `404`. Cache headers: `index.html` `no-cache`,
+  `/config.json` `no-store`, `/assets/*` (hashed names) `public, max-age=31536000, immutable`.
+- Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy:
+  strict-origin-when-cross-origin` and this Content-Security-Policy, where `<api-origin>` and
+  `<oidc-origin>` are the scheme, host and port of `API_BASE_URL` and `OIDC_AUTHORITY`:
+
+  ```
+  default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:;
+  font-src 'self'; connect-src 'self' <api-origin> <oidc-origin>; frame-src 'self' <oidc-origin>;
+  worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' <oidc-origin>;
+  frame-ancestors 'self'
+  ```
+
+  `worker-src 'self'` lets the landscape start the ELK layout worker, which Vite emits as a
+  same-origin file under `/assets/`. `img-src blob:` is for the PNG export, `frame-src` for the
+  silent sign-in renewal. There is no `'unsafe-inline'` or `'unsafe-eval'`.
+
+`.github/workflows/image.yml` builds the image on every pull request without pushing, and pushes
+to `ghcr.io/clixid/arch-web`:
+
+| event | tag |
+|---|---|
+| pull request | none (build only) |
+| push to `main` | `:<full 40-char git SHA>` |
+| push of tag `v1.2.3` | `:1.2.3` |
+
+There is no `latest` tag.
+
 ## Session
 
 A `401` from the API signs in again at most once per 60 s. The time of the last automatic sign-in
@@ -600,7 +658,8 @@ The default path is the sibling repo, both in the hub's `repos/` and in a factor
 ## Checks
 
 The same steps run in CI (`.github/workflows/ci.yml`) and in the hub's factory gate
-(`factory/checks/arch-web.sh`):
+(`factory/checks/arch-web.sh`). The image workflow (`.github/workflows/image.yml`) builds the
+container image next to it (see *Container image*):
 
 ```bash
 pnpm install --frozen-lockfile
@@ -619,5 +678,6 @@ set in `vite.config.ts`. Don't pass a `timeout` to single queries.
 In the hub's `docs/`: specs `specs/001_identity-access.md`, `specs/002_model.md`,
 `specs/003_editing-history.md`, `specs/005_landscape-view.md`,
 `specs/006_app-focus-view.md`, `specs/007_impact-analysis.md`, `specs/008_admin.md`,
-`specs/009_operations.md` and `specs/010_change-management.md`; ADRs `adr/0007` (frontend stack), `adr/0008` (Keycloak),
-`adr/0010` (CI), `adr/0011` (observability, `traceparent`) and `adr/0013` (runtime versions).
+`specs/009_operations.md` and `specs/010_change-management.md`; ADRs `adr/0007` (frontend stack),
+`adr/0008` (Keycloak), `adr/0009` (hosting and deployment), `adr/0010` (CI), `adr/0011`
+(observability, `traceparent`) and `adr/0013` (runtime versions).
