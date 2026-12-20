@@ -216,6 +216,23 @@ export interface paths {
         patch: operations["update-environment"];
         trace?: never;
     };
+    "/api/v1/environments/{id}/swap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Swap the sort of two environments */
+        post: operations["swap-environment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/graph": {
         parameters: {
             query?: never;
@@ -261,6 +278,26 @@ export interface paths {
         get: operations["get-impact"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a stream of team YAML documents: upsert, all or nothing
+         * @description Validates every document, then creates or updates its nodes and edges with source `yaml` in one transaction, one change_log row per changed item. Items equal to what is stored write nothing. Never deletes. The body is at most 5 MB.
+         */
+        post: operations["import-yaml"];
         delete?: never;
         options?: never;
         head?: never;
@@ -825,6 +862,10 @@ export interface components {
              */
             sort?: number;
         };
+        EnvironmentSwap: {
+            /** @description The id of the environment to swap sort with; not the path id. */
+            with: string;
+        };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
             location?: string;
@@ -966,6 +1007,58 @@ export interface components {
             owner: string;
             tags: string[];
             type: string;
+        };
+        ImportItem: {
+            /** @description <environment>/<id> for a node, <environment>/<type>/<from>/<to> for an edge. */
+            key: string;
+            /** @enum {string} */
+            kind: "node" | "edge";
+        };
+        ImportProblem: {
+            /** @example import failed validation */
+            detail: string;
+            /** @description Every failure, ordered by document, line, then path. */
+            errors: components["schemas"]["ImportProblemError"][];
+            /**
+             * Format: int64
+             * @example 422
+             */
+            status: number;
+            /** @example Unprocessable Entity */
+            title: string;
+            /**
+             * Format: uri
+             * @example /problems/validation
+             */
+            type: string;
+        };
+        ImportProblemError: {
+            /**
+             * Format: int64
+             * @description 0-based index of the document among the stream's non-empty documents.
+             */
+            document: number;
+            /**
+             * Format: int64
+             * @description 1-based line in the request body; 0 when unknown.
+             */
+            line: number;
+            message: string;
+            /** @description Place in the document, like nodes[3].attributes.port; empty for the document itself. */
+            path: string;
+        };
+        ImportSummary: {
+            /** @description Nodes first, then edges, each ordered by key. */
+            created: components["schemas"]["ImportItem"][];
+            /** @description Always empty: the import never deletes. */
+            deleted: components["schemas"]["ImportItem"][];
+            /**
+             * Format: int64
+             * @description Number of nodes and edges equal to what is stored.
+             */
+            unchanged: number;
+            /** @description Nodes first, then edges, each ordered by key. */
+            updated: components["schemas"]["ImportItem"][];
         };
         InUseProblem: {
             /**
@@ -3106,6 +3199,95 @@ export interface operations {
             };
         };
     };
+    "swap-environment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentSwap"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "get-graph": {
         parameters: {
             query: {
@@ -3339,6 +3521,87 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "import-yaml": {
+        parameters: {
+            query?: {
+                /** @description Run every check and write, then roll back: the same summary, nothing changed. */
+                dry_run?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/yaml": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportSummary"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity: the stream failed its checks (`/problems/validation`, with every failure as `{document, path, line, message}`), or a `prune` parameter was given (the usual validation problem, at `query.prune`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ImportProblem"];
                 };
             };
             /** @description Internal Server Error */
