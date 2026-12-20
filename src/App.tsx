@@ -3,6 +3,7 @@ import { useState } from "react";
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 
 import { AdminLayout } from "./admin/AdminLayout";
+import { AuditPage } from "./admin/AuditPage";
 import { EnvironmentsPage } from "./admin/EnvironmentsPage";
 import { TeamsPage } from "./admin/TeamsPage";
 import { TypesPage } from "./admin/TypesPage";
@@ -54,6 +55,7 @@ function createAppRouter() {
             { path: "teams", element: <TeamsPage /> },
             { path: "environments", element: <EnvironmentsPage /> },
             { path: "types", element: <TypesPage /> },
+            { path: "audit", element: <AuditPage /> },
             { path: "*", element: <NotFound /> },
           ],
         },

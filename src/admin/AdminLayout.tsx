@@ -9,6 +9,7 @@ const adminEntries: NavEntry[] = [
   { label: "Teams", to: "/admin/teams", match: ["/admin/teams"] },
   { label: "Environments", to: "/admin/environments", match: ["/admin/environments"] },
   { label: "Types", to: "/admin/types", match: ["/admin/types"] },
+  { label: "Audit", to: "/admin/audit", match: ["/admin/audit"] },
 ];
 
 /**
